@@ -661,7 +661,7 @@ DECOMPILE_PY   = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lua51
 SCRIPTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "obfuscated_scripts")
 DUMP_ARCHIVE_USER_ID = 1011450300185448448
 OWNER_ID             = 1011450300185448448
-ALLOWED_GUILD_ID     = 1582040498112176260
+ALLOWED_GUILD_ID     = 1534509555424301157
 DUMP_TIMEOUT_SECONDS = 180
 
 def _auto_dump_timeout(lua_code: str, base: float = 45.0, ceiling: float | None = None) -> float:
