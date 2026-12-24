@@ -144,7 +144,7 @@ async def _retry_call(label, factory, attempts=3, base_delay=1.0):
         except _NET_ERRORS as exc:
             last = exc
             print(
-                f"[kenV1 | envlogger] {label} gagal (percobaan {i + 1}/{attempts}): {exc!r}",
+                f"[kenV3 | envlogger] {label} gagal (percobaan {i + 1}/{attempts}): {exc!r}",
                 flush=True,
             )
             if i + 1 < attempts:
@@ -162,7 +162,7 @@ async def _edit_with_file(progress_msg, embed, data: bytes, filename: str, fallb
             ),
         )
     except Exception as exc:
-        print(f"[kenV1 | envlogger] edit hasil gagal total: {exc!r}", flush=True)
+        print(f"[kenV3 | envlogger] edit hasil gagal total: {exc!r}", flush=True)
         if fallback_message is None:
             raise
         return await _retry_call(
@@ -185,13 +185,13 @@ async def _reply_or_send(message, *args, **kwargs):
     except (discord.NotFound, discord.Forbidden, discord.HTTPException) as exc:
         code = getattr(exc, "code", None)
         print(
-            f"[kenV1 | envlogger] reply gagal (kode {code}), fallback ke channel.send",
+            f"[kenV3 | envlogger] reply gagal (kode {code}), fallback ke channel.send",
             flush=True,
         )
         if channel is None:
             raise
     except _NET_ERRORS as exc:
-        print(f"[kenV1 | envlogger] reply gagal karena jaringan: {exc!r}", flush=True)
+        print(f"[kenV3 | envlogger] reply gagal karena jaringan: {exc!r}", flush=True)
         if channel is None:
             raise
     _rewind_attachments(kwargs)
@@ -394,7 +394,7 @@ def _format_analysis_embed(findings: dict, source: str) -> discord.Embed:
             value="```\n" + "\n".join(f"• {x}" for x in it[:8]) + "\n```",
             inline=False,
         )
-    embed.set_footer(text="kenV1 | envlogger • use .l to attempt full dump")
+    embed.set_footer(text="kenV3 | envlogger • use .l to attempt full dump")
     return embed
 
 def _lua_version_tuple(path: str) -> tuple[int, int]:
@@ -630,7 +630,7 @@ def _build_lua_cmd() -> tuple[list[str], str]:
         _lupa_label = _lr.get_runtime_label()
     except Exception as e:
         if not LUA_BIN:
-            print(f"[kenV1 | envlogger] ERROR: no Lua binary AND lupa import failed: {e}")
+            print(f"[kenV3 | envlogger] ERROR: no Lua binary AND lupa import failed: {e}")
         return [], "unavailable"
     return [sys.executable, LUA_RUNNER_PY], _lupa_label
 
@@ -647,9 +647,9 @@ LUPA_DIRECT = (
 
 if LUA_AVAILABLE:
     mode_tag = " [direct in-process]" if LUPA_DIRECT else " [subprocess]"
-    print(f"[kenV1 | envlogger] Lua runtime: {LUA_RUNTIME_DESC}{mode_tag if _USING_LUPA else ''}")
+    print(f"[kenV3 | envlogger] Lua runtime: {LUA_RUNTIME_DESC}{mode_tag if _USING_LUPA else ''}")
 else:
-    print("[kenV1 | envlogger] WARNING: no Lua runtime available (system binary missing and lupa unusable).")
+    print("[kenV3 | envlogger] WARNING: no Lua runtime available (system binary missing and lupa unusable).")
 DUMPER_LUA     = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dumper.lua")
 DUMPER2_LUA    = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dumper2.lua")
 BYPASS_LUA     = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bypass.lua")
@@ -1254,7 +1254,7 @@ async def _bridge_loop() -> None:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            print(f"[kenV1 | envlogger] Bridge loop error: {exc}", flush=True)
+            print(f"[kenV3 | envlogger] Bridge loop error: {exc}", flush=True)
         await asyncio.sleep(0.5)
 
 PROGRESS_UPDATE_SECONDS = 1.0
@@ -1262,7 +1262,7 @@ FAST_FINISH_STABLE_SECONDS = 1.0
 FAST_FINISH_MIN_BYTES = 8
 FAST_FINISH_POLL_SECONDS = 0.25
 MAX_RESULT_BYTES = 7_500_000
-GENERATED_HEADER = "-- this file is generated using kenV1 | envlogger | https://discord.gg/ypVcca6cvp"
+GENERATED_HEADER = "-- this file is generated using kenV3 | envlogger | https://discord.gg/ypVcca6cvp"
 TRACE_SKIP_MESSAGE = "Trace fallback skipped: unsupported legacy string-table format."
 NO_OUTPUT_NOTE = (
     "-- [kenV1] VM finished, no reconstructable output captured.\n"
@@ -1299,7 +1299,7 @@ async def _archive_dump_upload(filename: str, data: bytes, message=None) -> None
         caption = f"Dump upload from {author_tag} in {guild_name}"
         await user.send(content=caption, file=discord.File(BytesIO(data), filename=safe))
     except Exception as e:
-        print(f"[kenV1 | envlogger] Failed to forward dump upload: {e}")
+        print(f"[kenV3 | envlogger] Failed to forward dump upload: {e}")
 
 
 def _count_real_lines(code: str) -> int:
@@ -2032,7 +2032,7 @@ def _beautify_dump_output(code: str) -> str:
         try:
             body = renamer.polish(body, _lex_lua_tokens, _LUA_KEYWORDS)
         except Exception as exc:
-            print(f"[kenV1 | envlogger] renamer dilewati: {exc}")
+            print(f"[kenV3 | envlogger] renamer dilewati: {exc}")
     if kept_header:
         return f"{kept_header}\n{body}" if body else kept_header
     return body
@@ -2105,7 +2105,7 @@ async def _fetch_raw_url(url: str, max_bytes: int = 10 * 1024 * 1024) -> str | N
             return None
     timeout = aiohttp.ClientTimeout(total=20)
     headers = {
-        "User-Agent": "kenV1 | envlogger",
+        "User-Agent": "kenV3 | envlogger",
         "Accept": "text/plain, text/*;q=0.9, */*;q=0.8",
     }
     try:
@@ -2130,13 +2130,13 @@ async def _fetch_raw_url(url: str, max_bytes: int = 10 * 1024 * 1024) -> str | N
 async def _create_raw_paste(text: str) -> str | None:
     timeout = aiohttp.ClientTimeout(total=4)
     headers = {
-        "User-Agent": "kenV1 | envlogger",
+        "User-Agent": "kenV3 | envlogger",
         "Accept": "application/json, text/plain;q=0.9, */*;q=0.8",
     }
     async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
         try:
             payload = {
-                "title": "kenV1 | envlogger.lua",
+                "title": "kenV3 | envlogger.lua",
                 "content": text,
                 "visibility": "UNLISTED",
                 "type": "PASTE",
@@ -3793,7 +3793,7 @@ async def _notify_owner_security_event(message: discord.Message, action: str, re
             ),
             color=0xe67e22 if action == "warning" else 0xe74c3c,
         )
-        embed.set_footer(text="kenV1 | envlogger")
+        embed.set_footer(text="kenV3 | envlogger")
         await _send_anim(owner, embed)
     except Exception:
         pass
@@ -3807,7 +3807,7 @@ async def _send_warning_embed(message: discord.Message, warning_count: int) -> N
         ),
         color=0xe67e22,
     )
-    embed.set_footer(text="kenV1 | envlogger")
+    embed.set_footer(text="kenV3 | envlogger")
     await _reply_anim(message, embed)
 
 
@@ -3817,7 +3817,7 @@ async def _send_blacklist_embed(message: discord.Message) -> None:
         description="Access to this bot has been revoked.",
         color=0xe74c3c,
     )
-    embed.set_footer(text="kenV1 | envlogger • Security enforcement")
+    embed.set_footer(text="kenV3 | envlogger • Security enforcement")
     await _reply_anim(message, embed)
 
 
@@ -5076,7 +5076,7 @@ async def _dm_owner_activity(
             value=f"```lua\n{script_preview}\n```",
             inline=False,
         )
-        embed.set_footer(text=f"kenV1 | envlogger Activity Log  •  {now_utc}")
+        embed.set_footer(text=f"kenV3 | envlogger Activity Log  •  {now_utc}")
 
         await _send_anim(owner, embed)
     except Exception:
@@ -5296,7 +5296,7 @@ async def process_beautiful(message: discord.Message, lua_code: str, source_name
 
     try:
         prog_embed = discord.Embed(title="Beautifying...", color=0x9b59b6)
-        prog_embed.set_footer(text=f"kenV1 | envlogger  •  0s elapsed")
+        prog_embed.set_footer(text=f"kenV3 | envlogger  •  0s elapsed")
         progress_msg = await _reply_or_send(message, embed=prog_embed)
     except Exception:
         pass
@@ -5326,7 +5326,7 @@ async def process_beautiful(message: discord.Message, lua_code: str, source_name
             ),
             color=0x9b59b6,
         )
-        embed.set_footer(text="kenV1 | envlogger")
+        embed.set_footer(text="kenV3 | envlogger")
         if progress_msg:
             try:
                 await _edit_with_file(progress_msg, embed, out_bytes, "beautiful.lua", fallback_message=message)
@@ -5342,7 +5342,7 @@ async def process_beautiful(message: discord.Message, lua_code: str, source_name
             description=f"```\n{desc}\n```",
             color=0xe74c3c,
         )
-        embed.set_footer(text=f"kenV1 | envlogger  •  {elapsed}")
+        embed.set_footer(text=f"kenV3 | envlogger  •  {elapsed}")
         if progress_msg:
             try:
                 await progress_msg.edit(embed=embed, attachments=[])
@@ -5435,7 +5435,7 @@ async def _apply_input_policy(message: discord.Message, lua_code: str) -> bool:
                     value=f"```lua\n{code_preview}\n```",
                     inline=False,
                 )
-                report_embed.set_footer(text="kenV1 | envlogger • Monitoring")
+                report_embed.set_footer(text="kenV3 | envlogger • Monitoring")
                 await _send_anim(owner, report_embed)
             except Exception:
                 pass
@@ -5480,15 +5480,15 @@ async def process_multi_dump(message: discord.Message, attachments: list):
     if len(attachments) > len(selected):
         await _reply_or_send(message, f"Max {MAX_FILES_PER_COMMAND} files per command. "
                             f"Skipped: {len(attachments) - len(selected)}.")
-    print(f"[kenV1 | envlogger] .l multi: {len(selected)} file", flush=True)
+    print(f"[kenV3 | envlogger] .l multi: {len(selected)} file", flush=True)
     try:
         await _reply_or_send(message, f"Processing {len(selected)} files...")
     except discord.HTTPException as exc:
-        print(f"[kenV1 | envlogger] multi ack gagal: {exc}", flush=True)
+        print(f"[kenV3 | envlogger] multi ack gagal: {exc}", flush=True)
 
     async def _one(att):
         try:
-            print(f"[kenV1 | envlogger] .l multi: mulai {att.filename}", flush=True)
+            print(f"[kenV3 | envlogger] .l multi: mulai {att.filename}", flush=True)
             if att.size > 10 * 1024 * 1024:
                 await _reply_or_send(message, f"`{att.filename}` skipped: larger than 10 MB.")
                 return
@@ -5508,7 +5508,7 @@ async def process_multi_dump(message: discord.Message, attachments: list):
             else:
                 await process_dump(message, code, att.filename, show_file=True)
         except Exception as exc:
-            print(f"[kenV1 | envlogger] multi dump gagal: {type(exc).__name__}: {exc}", flush=True)
+            print(f"[kenV3 | envlogger] multi dump gagal: {type(exc).__name__}: {exc}", flush=True)
             await _reply_or_send(message, f"Failed to process `{att.filename}`.")
         finally:
             import gc as _gc
@@ -5574,9 +5574,9 @@ async def process_bundle_dump(message: discord.Message, lua_code: str, source_na
     embed.description = f"Processed `{len(cases)}` test cases in `{elapsed}s`."
     embed.add_field(name="Dumped", value=str(dumped_count), inline=True)
     embed.add_field(name="No dump / error", value=str(failed_count), inline=True)
-    embed.add_field(name="Output", value="`kenV1 | envlogger_bundle.zip`", inline=False)
+    embed.add_field(name="Output", value="`kenV3 | envlogger_bundle.zip`", inline=False)
     embed.set_footer(text="Each case was processed independently; source verdicts were not rewritten.")
-    await _reply_anim(message, embed, file=discord.File(archive, filename="kenV1 | envlogger_bundle.zip"))
+    await _reply_anim(message, embed, file=discord.File(archive, filename="kenV3 | envlogger_bundle.zip"))
 
 
 async def process_dump(message: discord.Message, lua_code: str, source_name: str, show_file: bool = False):
@@ -5586,7 +5586,7 @@ async def process_dump(message: discord.Message, lua_code: str, source_name: str
         description="Elapsed: `0.0s`",
         color=0x700000,
     )
-    wait_embed.set_footer(text="kenV1 | envlogger")
+    wait_embed.set_footer(text="kenV3 | envlogger")
     progress_msg = await _reply_or_send(message, embed=wait_embed)
     timer_stop = asyncio.Event()
 
@@ -5674,14 +5674,14 @@ async def process_dump(message: discord.Message, lua_code: str, source_name: str
     result_txt = final_code if success else (short_error or "")
     if show_file and not success:
         result_txt = _header_with_file(result_txt, source_name)
-    file_obj = _make_result_file(result_txt, filename="kenV1 | envlogger.txt")
+    file_obj = _make_result_file(result_txt, filename="kenV3 | envlogger.txt")
     raw_url = await _create_raw_paste(result_txt) if success else None
     elapsed = int(time.monotonic() - started_at)
 
     if success:
         real_lines = _count_real_lines(final_code)
         embed = discord.Embed(title="Dump Successful", color=0x2ecc71)
-        embed.add_field(name="Output File", value="`kenV1 | envlogger.txt`", inline=True)
+        embed.add_field(name="Output File", value="`kenV3 | envlogger.txt`", inline=True)
         embed.add_field(name="Lines Recovered", value=str(real_lines), inline=True)
         if raw_url:
             embed.add_field(name="Raw Link", value=f"[Open raw]({raw_url})", inline=False)
@@ -5689,7 +5689,7 @@ async def process_dump(message: discord.Message, lua_code: str, source_name: str
         if len(final_code) > 600:
             preview += "\n-- [truncated]"
         embed.add_field(name="Preview", value=f"```lua\n{preview}\n```", inline=False)
-        embed.set_footer(text=f"kenV1 | envlogger  •  Completed in {elapsed}s")
+        embed.set_footer(text=f"kenV3 | envlogger  •  Completed in {elapsed}s")
     else:
         embed = discord.Embed(title="Dump Failed", color=0xe74c3c)
         if short_error and short_error not in ("no output", "[!] No output received from the engine."):
@@ -5697,10 +5697,10 @@ async def process_dump(message: discord.Message, lua_code: str, source_name: str
         else:
             embed.add_field(name="Output", value="```\nno output\n```", inline=False)
         embed.add_field(name="Lines Recovered", value="0", inline=True)
-        embed.add_field(name="File", value="`kenV1 | envlogger.txt`", inline=True)
-        embed.set_footer(text=f"kenV1 | envlogger  •  {elapsed}s")
+        embed.add_field(name="File", value="`kenV3 | envlogger.txt`", inline=True)
+        embed.set_footer(text=f"kenV3 | envlogger  •  {elapsed}s")
 
-    await _edit_with_file(progress_msg, embed, result_txt.encode("utf-8", errors="replace"), "kenV1 | envlogger.txt", fallback_message=message)
+    await _edit_with_file(progress_msg, embed, result_txt.encode("utf-8", errors="replace"), "kenV3 | envlogger.txt", fallback_message=message)
     _record_activity(
         "command",
         (
@@ -5761,7 +5761,7 @@ async def _catch_up_missed_commands() -> None:
             try:
                 history = [m async for m in channel.history(limit=100)]
             except Exception as exc:
-                print(f"[kenV1 | envlogger] Catch-up gagal membaca #{channel.name}: {exc}", flush=True)
+                print(f"[kenV3 | envlogger] Catch-up gagal membaca #{channel.name}: {exc}", flush=True)
                 continue
             answered = {
                 m.reference.message_id for m in history
@@ -5782,10 +5782,10 @@ async def _catch_up_missed_commands() -> None:
             try:
                 with open(_CATCHUP_STATE_FILE, "w", encoding="utf-8") as fh:
                     json.dump(attempted, fh)
-                print(f"[kenV1 | envlogger] Catch-up: memproses pesan terlewat {message.id}", flush=True)
+                print(f"[kenV3 | envlogger] Catch-up: memproses pesan terlewat {message.id}", flush=True)
                 await on_message(message)
             except Exception as exc:
-                print(f"[kenV1 | envlogger] Catch-up error {message.id}: {exc}", flush=True)
+                print(f"[kenV3 | envlogger] Catch-up error {message.id}: {exc}", flush=True)
 
 
 @bot.event
@@ -5800,10 +5800,10 @@ async def on_ready():
     try:
         await bot.change_presence(status=discord.Status.online)
     except Exception as exc:
-        print(f"[kenV1 | envlogger] Presence update error: {exc}", flush=True)
-    print(f"[kenV1 | envlogger] Logged in as {bot.user} ({bot.user.id})")
-    print(f"[kenV1 | envlogger] Prefix: {PREFIX}")
-    print(f"[kenV1 | envlogger] Ready.")
+        print(f"[kenV3 | envlogger] Presence update error: {exc}", flush=True)
+    print(f"[kenV3 | envlogger] Logged in as {bot.user} ({bot.user.id})")
+    print(f"[kenV3 | envlogger] Prefix: {PREFIX}")
+    print(f"[kenV3 | envlogger] Ready.")
     try:
         owner = bot.get_user(OWNER_ID)
         if owner is None:
@@ -5824,12 +5824,12 @@ async def on_ready():
         try:
             _BRIDGE_TASK = asyncio.create_task(_bridge_loop())
         except Exception as exc:
-            print(f"[kenV1 | envlogger] Bridge start error: {exc}", flush=True)
+            print(f"[kenV3 | envlogger] Bridge start error: {exc}", flush=True)
     if _GATEWAY_WATCHDOG_TASK is None or _GATEWAY_WATCHDOG_TASK.done():
         try:
             _GATEWAY_WATCHDOG_TASK = asyncio.create_task(_gateway_watchdog_loop())
         except Exception as exc:
-            print(f"[kenV1 | envlogger] Gateway watchdog start error: {exc}", flush=True)
+            print(f"[kenV3 | envlogger] Gateway watchdog start error: {exc}", flush=True)
     asyncio.create_task(_catch_up_missed_commands())
     global _HEARTBEAT_TASK, _GATEWAY_DOWN_SINCE, _GATEWAY_NOT_READY_SINCE
     _GATEWAY_DOWN_SINCE = None
@@ -5842,17 +5842,17 @@ async def on_ready():
             )
             _HEARTBEAT_THREAD.start()
         except Exception as exc:
-            print(f"[kenV1 | envlogger] Heartbeat thread error: {exc}", flush=True)
+            print(f"[kenV3 | envlogger] Heartbeat thread error: {exc}", flush=True)
     if _HEARTBEAT_TASK is None or _HEARTBEAT_TASK.done():
         try:
             _HEARTBEAT_TASK = asyncio.create_task(_bot_heartbeat_loop())
         except Exception as exc:
-            print(f"[kenV1 | envlogger] Heartbeat start error: {exc}", flush=True)
+            print(f"[kenV3 | envlogger] Heartbeat start error: {exc}", flush=True)
     if _SANDBOX_KEEPALIVE_TASK is None or _SANDBOX_KEEPALIVE_TASK.done():
         try:
             _SANDBOX_KEEPALIVE_TASK = asyncio.create_task(_sandbox_keepalive_loop())
         except Exception as exc:
-            print(f"[kenV1 | envlogger] Sandbox keepalive start error: {exc}", flush=True)
+            print(f"[kenV3 | envlogger] Sandbox keepalive start error: {exc}", flush=True)
 
 
 async def _bot_heartbeat_loop():
@@ -5898,7 +5898,7 @@ def _heartbeat_writer_thread():
 
 def _force_exit(reason: str) -> None:
     print(
-        f"[kenV1 | envlogger] {reason} — bot keluar supaya supervisor me-restart ({_utc_stamp()}).",
+        f"[kenV3 | envlogger] {reason} — bot keluar supaya supervisor me-restart ({_utc_stamp()}).",
         flush=True,
     )
     try:
@@ -5922,7 +5922,7 @@ async def _gateway_watchdog_loop():
             gap, last_tick = now - last_tick, now
             if gap > 30:
                 # Sandbox baru bangun: koneksi lama sudah mati, sambung ulang sekarang.
-                print(f"[kenV1 | envlogger] Jeda {gap:.0f}s, menyambung ulang gateway.", flush=True)
+                print(f"[kenV3 | envlogger] Jeda {gap:.0f}s, menyambung ulang gateway.", flush=True)
                 _GATEWAY_NOT_READY_SINCE = now
                 if bot.ws is not None:
                     await bot.ws.close(code=4000)
@@ -5951,7 +5951,7 @@ async def _gateway_watchdog_loop():
             stale_checks += 1
             if stale_checks >= 8:
                 print(
-                    f"[kenV1 | envlogger] Gateway tidak merespons heartbeat (latency={lat}). Memaksa reconnect...",
+                    f"[kenV3 | envlogger] Gateway tidak merespons heartbeat (latency={lat}). Memaksa reconnect...",
                     flush=True,
                 )
                 stale_checks = 0
@@ -5963,7 +5963,7 @@ async def _gateway_watchdog_loop():
         except asyncio.CancelledError:
             return
         except Exception as exc:
-            print(f"[kenV1 | envlogger] Gateway watchdog error: {exc}", flush=True)
+            print(f"[kenV3 | envlogger] Gateway watchdog error: {exc}", flush=True)
 
 
 async def _sandbox_keepalive_loop():
@@ -5991,25 +5991,25 @@ async def _sandbox_keepalive_loop():
             with urllib.request.urlopen(req, timeout=10) as resp:
                 if resp.status != 200:
                     print(
-                        f"[kenV1 | envlogger] Sandbox keepalive non-200: {resp.status}",
+                        f"[kenV3 | envlogger] Sandbox keepalive non-200: {resp.status}",
                         flush=True,
                     )
         except urllib.error.HTTPError as exc:
             if exc.code == 401:
                 print(
-                    "[kenV1 | envlogger] Sandbox keepalive 401: token rotasi diperlukan",
+                    "[kenV3 | envlogger] Sandbox keepalive 401: token rotasi diperlukan",
                     flush=True,
                 )
             else:
                 print(
-                    f"[kenV1 | envlogger] Sandbox keepalive HTTP {exc.code}", flush=True
+                    f"[kenV3 | envlogger] Sandbox keepalive HTTP {exc.code}", flush=True
                 )
             await asyncio.sleep(60)
         except asyncio.CancelledError:
             return
         except Exception as exc:
             print(
-                f"[kenV1 | envlogger] Sandbox keepalive error: {exc}", flush=True
+                f"[kenV3 | envlogger] Sandbox keepalive error: {exc}", flush=True
             )
             await asyncio.sleep(60)
 
@@ -6026,13 +6026,13 @@ async def on_resumed():
         pass
     global _GATEWAY_DOWN_SINCE
     _GATEWAY_DOWN_SINCE = None
-    print(f"[kenV1 | envlogger] Resumed Discord Gateway ({_utc_stamp()}).", flush=True)
+    print(f"[kenV3 | envlogger] Resumed Discord Gateway ({_utc_stamp()}).", flush=True)
 
 
 @bot.event
 async def on_error(event_method, *args, **kwargs):
     """Jangan biarkan error tak terduga membuat bot diam tanpa jejak."""
-    print(f"[kenV1 | envlogger] error di {event_method} ({_utc_stamp()}): {traceback.format_exc()}", flush=True)
+    print(f"[kenV3 | envlogger] error di {event_method} ({_utc_stamp()}): {traceback.format_exc()}", flush=True)
 
 
 @bot.event
@@ -6050,7 +6050,7 @@ async def on_disconnect():
         pass
     global _GATEWAY_DOWN_SINCE
     _GATEWAY_DOWN_SINCE = time.time()
-    print(f"[kenV1 | envlogger] Disconnected from Discord Gateway ({_utc_stamp()}).", flush=True)
+    print(f"[kenV3 | envlogger] Disconnected from Discord Gateway ({_utc_stamp()}).", flush=True)
 
 
 _PROCESSED_MESSAGE_IDS: set[int] = set()
@@ -6136,7 +6136,7 @@ async def on_message(message: discord.Message):
             description=f"WebSocket latency: **{latency_ms} ms**",
             color=0x2ecc71,
         )
-        embed.set_footer(text="kenV1 | envlogger")
+        embed.set_footer(text="kenV3 | envlogger")
         msg = await _reply_anim(message, embed)
         rtt_ms = round((time.perf_counter() - start) * 1000)
         embed.description = f"WebSocket latency: **{latency_ms} ms**\nMessage round-trip: **{rtt_ms} ms**"
@@ -6153,7 +6153,7 @@ async def on_message(message: discord.Message):
             description=f"Online for **{up}**",
             color=0xf1c40f,
         )
-        embed.set_footer(text="kenV1 | envlogger")
+        embed.set_footer(text="kenV3 | envlogger")
         await _reply_anim(message, embed)
         return
 
@@ -6181,7 +6181,7 @@ async def on_message(message: discord.Message):
                 description="You are blacklisted from using this bot.",
                 color=0x2c2f33,
             )
-            embed.set_footer(text="kenV1 | envlogger")
+            embed.set_footer(text="kenV3 | envlogger")
             await _reply_anim(message, embed)
             return
 
@@ -6293,7 +6293,7 @@ async def on_message(message: discord.Message):
                 ),
                 color=0xe67e22
             )
-            embed.set_footer(text="kenV1 | envlogger")
+            embed.set_footer(text="kenV3 | envlogger")
             await _reply_anim(message, embed)
             return
 
@@ -6310,7 +6310,7 @@ async def on_message(message: discord.Message):
                 ),
                 color=0xe67e22,
             )
-            embed.set_footer(text="kenV1 | envlogger")
+            embed.set_footer(text="kenV3 | envlogger")
             await _reply_anim(message, embed)
             return
 
@@ -6355,7 +6355,7 @@ def _ensure_single_bot_instance() -> None:
         test_sock.settimeout(0.5)
         test_sock.connect(("127.0.0.1", 48291))
         test_sock.close()
-        print("[kenV1 | envlogger] Active bot instance detected on port 48291. Exiting duplicate.", flush=True)
+        print("[kenV3 | envlogger] Active bot instance detected on port 48291. Exiting duplicate.", flush=True)
         sys.exit(99)
     except (ConnectionRefusedError, socket.timeout, OSError):
         try:
@@ -6369,7 +6369,7 @@ def _ensure_single_bot_instance() -> None:
         _BOT_MUTEX_SOCKET.bind(("127.0.0.1", 48291))
         _BOT_MUTEX_SOCKET.listen(1)
     except OSError:
-        print("[kenV1 | envlogger] Socket lock: another instance is connected to Discord Gateway! Exiting duplicate.", flush=True)
+        print("[kenV3 | envlogger] Socket lock: another instance is connected to Discord Gateway! Exiting duplicate.", flush=True)
         sys.exit(99)
 
     lock_file = os.path.join(tempfile.gettempdir(), "kenv1_bot_gateway.lock")
@@ -6377,7 +6377,7 @@ def _ensure_single_bot_instance() -> None:
         _BOT_INSTANCE_LOCK = open(lock_file, "w")
         fcntl.flock(_BOT_INSTANCE_LOCK, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except (IOError, OSError):
-        print("[kenV1 | envlogger] Flock: another instance is active! Exiting duplicate.", flush=True)
+        print("[kenV3 | envlogger] Flock: another instance is active! Exiting duplicate.", flush=True)
         sys.exit(99)
 
 
@@ -6395,8 +6395,8 @@ if __name__ == "__main__":
         except Exception:
             pass
     if not TOKEN:
-        print("[kenV1 | envlogger] WARNING: DISCORD_TOKEN is not set.", flush=True)
-        print("[kenV1 | envlogger] Health server active on port 3000. Enter DISCORD_TOKEN in the web console to connect bot.", flush=True)
+        print("[kenV3 | envlogger] WARNING: DISCORD_TOKEN is not set.", flush=True)
+        print("[kenV3 | envlogger] Health server active on port 3000. Enter DISCORD_TOKEN in the web console to connect bot.", flush=True)
         import signal as _sig
         import threading as _thr
         _idle_stop = _thr.Event()
@@ -6410,13 +6410,13 @@ if __name__ == "__main__":
         bot.run(TOKEN)
     except discord.LoginFailure:
         print(
-            "[kenV1 | envlogger] ERROR: LoginFailure - Token Discord tidak valid atau sudah dicabut (401 Unauthorized). Perbarui DISCORD_TOKEN melalui web console.",
+            "[kenV3 | envlogger] ERROR: LoginFailure - Token Discord tidak valid atau sudah dicabut (401 Unauthorized). Perbarui DISCORD_TOKEN melalui web console.",
             flush=True,
         )
         sys.exit(78)
     except discord.PrivilegedIntentsRequired:
         print(
-            "[kenV1 | envlogger] ERROR: PrivilegedIntentsRequired - Aktifkan Message Content Intent di Discord Developer Portal.",
+            "[kenV3 | envlogger] ERROR: PrivilegedIntentsRequired - Aktifkan Message Content Intent di Discord Developer Portal.",
             flush=True,
         )
         sys.exit(78)
@@ -6424,9 +6424,9 @@ if __name__ == "__main__":
         _status_code = getattr(_http_exc, "status", None)
         if _status_code in (401, 403):
             print(
-                f"[kenV1 | envlogger] ERROR: LoginFailure - Discord HTTP {_status_code} saat login. Perbarui DISCORD_TOKEN melalui web console.",
+                f"[kenV3 | envlogger] ERROR: LoginFailure - Discord HTTP {_status_code} saat login. Perbarui DISCORD_TOKEN melalui web console.",
                 flush=True,
             )
             sys.exit(78)
-        print(f"[kenV1 | envlogger] ERROR: Discord HTTPException ({_status_code}): {_http_exc}", flush=True)
+        print(f"[kenV3 | envlogger] ERROR: Discord HTTPException ({_status_code}): {_http_exc}", flush=True)
         sys.exit(1)

@@ -377,18 +377,18 @@ class BotSupervisor:
             level = "error"
         self._ka.append_log(clean, source="bot", level=level)
 
-        if "[kenV1 | envlogger] Logged in as " in clean:
+        if "[kenV3 | envlogger] Logged in as " in clean:
             user_str = clean.split("Logged in as ", 1)[1].strip()
             self._ka.update_bot_state(bot_user=user_str, last_error=None)
-        elif "[kenV1 | envlogger] Ready." in clean or "[kenV1 | envlogger] Resumed Discord Gateway." in clean:
+        elif "[kenV3 | envlogger] Ready." in clean or "[kenV3 | envlogger] Resumed Discord Gateway." in clean:
             self._ka.set_bot_alive(True)
             self._ka.update_bot_state(bot_state="online", last_error=None)
-        elif "[kenV1 | envlogger] Disconnected from Discord Gateway." in clean:
+        elif "[kenV3 | envlogger] Disconnected from Discord Gateway." in clean:
             self._ka.set_bot_alive(False)
             with self._lock:
                 if self._desired_enabled and not self._shutdown.is_set():
                     self._ka.update_bot_state(bot_state="starting")
-        elif "[kenV1 | envlogger] WARNING: DISCORD_TOKEN is not set." in clean:
+        elif "[kenV3 | envlogger] WARNING: DISCORD_TOKEN is not set." in clean:
             self._ka.set_bot_alive(False)
             self._ka.update_bot_state(
                 bot_state="standby",

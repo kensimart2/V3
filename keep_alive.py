@@ -21,7 +21,7 @@ DIST_DIR = BASE_DIR / "dist"
 LUNE_BIN = BASE_DIR / ".tools" / "lune-0.10.5" / "lune"
 
 SERVER_PORT = 3000 if os.environ.get("PORT") == "8080" else int(os.environ.get("PORT", "3000"))
-BANNER = "kenV1 | envlogger"
+BANNER = "kenV3 | envlogger"
 HEALTH_PASS = b"OK"
 HEALTH_FAIL = b"FAIL"
 

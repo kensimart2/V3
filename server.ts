@@ -122,7 +122,7 @@ const BASE_DEPS_DIR = path.join(BASE_DIR, 'deps');
 const CONTROL_STATE_FILE = path.join(RUNTIME_BASE_DIR, '.bot_control_state.json');
 const BASE_ENV_FILE = path.join(BASE_DIR, '.env');
 const RUNTIME_ENV_FILE = path.join(RUNTIME_BASE_DIR, '.env');
-const BANNER = 'kenV1 | envlogger';
+const BANNER = 'kenV3 | envlogger';
 const MIN_BACKOFF_MS = 2000;
 const MAX_BACKOFF_MS = 60000;
 const MAX_LOGS = 150;
@@ -829,23 +829,23 @@ function consumeChildLine(line: string): void {
   }
   appendLog(clean, 'bot', level);
 
-  if (clean.includes('[kenV1 | envlogger] Logged in as ')) {
+  if (clean.includes('[kenV3 | envlogger] Logged in as ')) {
     const userStr = clean.split('Logged in as ', 2)[1]?.trim() ?? '';
     runtimeState.bot_user = userStr || null;
     runtimeState.last_error = null;
   } else if (
-    clean.includes('[kenV1 | envlogger] Ready.') ||
-    clean.includes('[kenV1 | envlogger] Resumed Discord Gateway.')
+    clean.includes('[kenV3 | envlogger] Ready.') ||
+    clean.includes('[kenV3 | envlogger] Resumed Discord Gateway.')
   ) {
     runtimeState.bot_alive = true;
     runtimeState.bot_state = 'online';
     runtimeState.last_error = null;
-  } else if (clean.includes('[kenV1 | envlogger] Disconnected from Discord Gateway.')) {
+  } else if (clean.includes('[kenV3 | envlogger] Disconnected from Discord Gateway.')) {
     runtimeState.bot_alive = false;
     if (desiredEnabled && !shuttingDown) {
       runtimeState.bot_state = 'starting';
     }
-  } else if (clean.includes('[kenV1 | envlogger] WARNING: DISCORD_TOKEN is not set.')) {
+  } else if (clean.includes('[kenV3 | envlogger] WARNING: DISCORD_TOKEN is not set.')) {
     runtimeState.bot_alive = false;
     runtimeState.bot_state = 'standby';
     runtimeState.token_configured = false;
