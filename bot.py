@@ -5798,7 +5798,7 @@ async def on_ready():
     except Exception:
         pass
     try:
-        await bot.change_presence(status=discord.Status.online, activity=discord.Game(name="kenV3 is release!"))
+        await bot.change_presence(status=discord.Status.online, activity=discord.Activity(type=discord.ActivityType.playing, name="kenV3 is release!"))
     except Exception as exc:
         print(f"[kenV3 | envlogger] Presence update error: {exc}", flush=True)
     print(f"[kenV3 | envlogger] Logged in as {bot.user} ({bot.user.id})")
