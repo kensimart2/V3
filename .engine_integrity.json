@@ -1,0 +1,10 @@
+{
+  "files": {
+    "bypass.lua": "9c3c0ff4bc85fb03fdc6a58b4d8ec5b747d77f062b925d542fa6a2fcd4f3188a",
+    "dumper.lua": "0ffb3545981808c481d3d305544ee89e901af09b47256f84b69f461108e4ac0c",
+    "dumper2.lua": "75be7cbfee082ce4011ede97db5efa370ebd0752e73e09264674fc5f421ffca9",
+    "lune_sandbox_runner.luau": "513e1b06bdcc2fbca621b0db24286e5c4b8d5de8f36e53a57f63e3d77fd4fbeb",
+    "roblox_api_registry.luau": "a3ed8adac9f842b482d59858f1b72f84ac9cffb0a0e256593d86b6cf683f0dc2",
+    "roblox_api_types.luau": "d7aa45347e73a6696b1fb595d1d8c956afd2667d9e7bd271d70af6be6d85bc72"
+  }
+}

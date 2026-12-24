@@ -1,0 +1,34 @@
+{
+  "users": {
+    "1578991380938883155": {
+      "user_id": "1578991380938883155",
+      "first_seen": 1797871022,
+      "message_count": 170,
+      "username": "cpnk1",
+      "name": "cpnk1",
+      "global_name": "Lurnc",
+      "display_name": "Lurnc",
+      "is_bot": false,
+      "last_seen": 1798109968,
+      "last_guild": "Veil's server (1582040498112176260)",
+      "last_channel": "#general (1582040499152224318)",
+      "last_message": ".l",
+      "last_command": ".l"
+    },
+    "1011450300185448448": {
+      "user_id": "1011450300185448448",
+      "first_seen": 1797871072,
+      "message_count": 34,
+      "username": "proto.dump",
+      "name": "proto.dump",
+      "global_name": null,
+      "display_name": "proto.dump",
+      "is_bot": false,
+      "last_seen": 1798109535,
+      "last_guild": "Veil's server (1582040498112176260)",
+      "last_channel": "#general (1582040499152224318)",
+      "last_message": ".l local q7={function()return (cloneref(game:GetService(\"Players\"))==game:GetService(\"Players\"))end,function()return ((function()local n=0 local o=hookmetamethod(game,\"__namecall\",...",
+      "last_command": ".l"
+    }
+  }
+}
