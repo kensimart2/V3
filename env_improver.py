@@ -1448,8 +1448,12 @@ if Enum.Font then
 end
 if not Enum.ZIndexBehavior then Enum.ZIndexBehavior = {} end
 Enum.ZIndexBehavior.Auto = Enum.ZIndexBehavior.Auto or {Name = "Auto", Value = 0, EnumType = Enum.ZIndexBehavior}
-Enum.ZIndexBehavior.Global = Enum.ZIndexBehavior.Global or {Name = "Global", Value = 1, EnumType = Enum.ZIndexBehavior}
-Enum.ZIndexBehavior.Sibling = Enum.ZIndexBehavior.Sibling or {Name = "Sibling", Value = 2, EnumType = Enum.ZIndexBehavior}
+Enum.ZIndexBehavior.Global = Enum.ZIndexBehavior.Global or {Name = "Global", Value = 0, EnumType = Enum.ZIndexBehavior}
+Enum.ZIndexBehavior.Sibling = Enum.ZIndexBehavior.Sibling or {Name = "Sibling", Value = 1, EnumType = Enum.ZIndexBehavior}
+-- fallback: any missing enum type/item returns a default table instead of nil
+if type(Enum) == "table" then
+    setmetatable(Enum, {__index = function(t,k) local v = {} t[k] = v return v end})
+end
 if Enum.CoreGuiType then Enum.CoreGuiType.All = Enum.CoreGuiType.All or {Name = "All", Value = 0, EnumType = Enum.CoreGuiType} end
 if Enum.Material then Enum.Material.SmoothPlastic = Enum.Material.SmoothPlastic or {Name = "SmoothPlastic", Value = 0, EnumType = Enum.Material} end
 if Enum.CreatorType then Enum.CreatorType.User = Enum.CreatorType.User or {Name = "User", Value = 0, EnumType = Enum.CreatorType} end
