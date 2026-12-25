@@ -229,7 +229,8 @@ if type(newproxy) == "function" then
             if _inst_defaults[k] ~= nil then return _inst_defaults[k] end
             if k == "ClassName" then return className end
             if k == "Name" then return className end
-            return nil
+            -- generic fallback: avoid nil table index errors
+            return {}
         end
         mt.__newindex = _inst_newindex
         mt.__tostring = function(self) return className .. ": " .. tostring(_instance_props[self] and _instance_props[self].Name or className) end
