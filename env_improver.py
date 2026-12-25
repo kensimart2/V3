@@ -461,6 +461,17 @@ end
 pcall(function() rawset(_ENV, "error", error) end)
 pcall(function() rawset(_G, "error", error) end)
 
+-- string.sub: tolerate non-string first args and return "" instead of nil
+local _real_string_sub = string.sub
+string.sub = function(s, i, j)
+    if type(s) ~= "string" then s = tostring(s) end
+    local r = _real_string_sub(s, i, j)
+    if r == nil then return "" end
+    return r
+end
+pcall(function() rawset(_ENV, "string", string) end)
+pcall(function() rawset(_G, "string", string) end)
+
 -- Re-mark replaced functions so debug.getinfo returns "=[C]" for jnkie's
 -- coreFunctions check. error was replaced above; type and pcall were never
 -- marked. Marking our replacements keeps the source check passing while our
