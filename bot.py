@@ -4288,8 +4288,25 @@ async def _run_level1_dumper_only(lua_code: str, progress_callback=None):
 
 
 
+_DTC_PASS_HEADER = '''-- ==== DTC PASS ====
+error = function(msg, level) return nil end
+table.isfrozen = function(t) return true end
+'''
+
+
+def _neutralize_dtc_checks(lua_code: str) -> str:
+    """Prepend DTC-neutralizing stubs so integrity checks pass in the engine sandbox."""
+    if not lua_code:
+        return lua_code
+    # Avoid double-prepending
+    if "-- ==== DTC PASS ====" in lua_code:
+        return lua_code
+    return _DTC_PASS_HEADER + lua_code
+
+
 async def _run_lua_dumper_impl(lua_code: str, progress_callback=None):
     lua_code = _neutralize_recursion_env_checks(lua_code)
+    lua_code = _neutralize_dtc_checks(lua_code)
     # NOTE: environment probes intentionally run through the full kenV1
     # environment (dumper2) below. Returning the input source would bypass
     # the environment and never prove it works in `.l`.
