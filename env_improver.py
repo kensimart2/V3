@@ -68,6 +68,8 @@ if type(newproxy) == "function" then
         FindFirstChildWhichIsA = function() return nil end,
         GetChildren = function() return {} end,
         GetDescendants = function() return {} end,
+        IsLoaded = function(self) return true end,
+        Loaded = { Wait = function() end, Connect = function() return { Disconnect = function() end } end },
         IsA = function(self, c) return c == "DataModel" end,
         Destroy = function() end,
         SetAttribute = function() end,
@@ -859,6 +861,15 @@ end
 -- ================= ROBLOX ENUM =================
 if type(Enum) ~= "table" then
     Enum = {}
+    -- Pre-populate Enum.Font with common Roblox fonts
+    Enum.Font = Enum.Font or {}
+    local _fonts = {"Legacy","Arial","ArialBold","SourceSans","SourceSansBold","SourceSansItalic","SourceSansLight","SourceSansSemibold","Bodoni","Garamond","Cartoon","Code","Highway","SciFi","Arcade","Fantasy","Gotham","GothamMedium","GothamBold","GothamBlack","AmaticSC","Bangers","Creepster","DenkOne","Fondamento","FredokaOne","GrenzeGotisch","IndieFlower","JosefinSans","Jura","Kalam","LuckiestGuy","Merriweather","Michroma","Nunito","Oswald","PatrickHand","PermanentMarker","Roboto","RobotoCondensed","RobotoMono","Sarpanch","SpecialElite","TitilliumWeb","Ubuntu"}
+    for _, f in ipairs(_fonts) do
+        if not Enum.Font[f] then
+            local e = {Name = f, Value = 0, EnumType = "Font"}
+            Enum.Font[f] = e
+        end
+    end
     setmetatable(Enum, {
         __index = function(t, k)
             local v = rawget(t, k)
@@ -920,6 +931,7 @@ local _stubService = function(name)
         Changed = function() return {Connect = function() return {Disconnect = function() end} end} end,
         ChildAdded = function() return {Connect = function() return {Disconnect = function() end} end} end,
         ChildRemoved = function() return {Connect = function() return {Disconnect = function() end} end} end,
+        PlayerAdded = { Wait = function() end, Connect = function() return {Disconnect = function() end} end },
         AncestryChanged = function() return {Connect = function() return {Disconnect = function() end} end} end,
         AttributeChanged = function() return {Connect = function() return {Disconnect = function() end} end} end,
         SetBaseMaterialOverride = function(self, material, override)
@@ -964,6 +976,7 @@ Players.LocalPlayer = Players.LocalPlayer or (function()
     _set_type(lp, "Player")
     return lp
 end)()
+Players.PlayerAdded = Players.PlayerAdded or { Wait = function() end, Connect = function() return { Disconnect = function() end } end }
 Players.GetPlayerFromCharacter = Players.GetPlayerFromCharacter or function() return nil end
 Players.GetCharacterFromPlayer = Players.GetCharacterFromPlayer or function() return nil end
 Players.GetFriendsOnline = Players.GetFriendsOnline or function() return 0 end
