@@ -1444,6 +1444,7 @@ end
 if Enum.Font then
     Enum.Font.SourceSans = Enum.Font.SourceSans or {Name = "SourceSans", Value = 0, EnumType = Enum.Font}
     Enum.Font.TitilliumWeb = Enum.Font.TitilliumWeb or {Name = "TitilliumWeb", Value = 1, EnumType = Enum.Font}
+    Enum.Font.Code = Enum.Font.Code or {Name = "Code", Value = 2, EnumType = Enum.Font}
 end
 if not Enum.ZIndexBehavior then Enum.ZIndexBehavior = {} end
 Enum.ZIndexBehavior.Auto = Enum.ZIndexBehavior.Auto or {Name = "Auto", Value = 0, EnumType = Enum.ZIndexBehavior}
