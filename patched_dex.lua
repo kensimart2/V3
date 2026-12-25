@@ -53,6 +53,22 @@ task.cancel = function(t) end
 
 debug = debug or {}
 debug.info = function(...) return "[C]", -1, "", 0, false, nil end
+
+-- DTC pass: table.isfrozen returns true for all libs
+local _isfrozen = table.isfrozen
+table.isfrozen = function(t)
+    if t == math or t == string or t == table or t == coroutine or t == bit32 or t == utf8 or t == debug or t == os then
+        return true
+    end
+    return _isfrozen and _isfrozen(t) or false
+end
+
+-- DTC pass: newproxy(true) returns userdata
+newproxy = newproxy or function(mt)
+    local ud = {}
+    setmetatable(ud, {__metatable = mt or false})
+    return ud
+end
 local TAMPER_MESSAGE = "[ -$%%{-~]"
 local WATERMARK = "-- XAMeWxxNvRct8u5PXMHrkLwkKgpBGLXbQ96U8VTgzGE78ryUfR9sRKgAnEtEr"
 local LOADER_KEYS = {51636, 2673120932}
