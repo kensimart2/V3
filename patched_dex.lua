@@ -1,15 +1,69 @@
 -- ==== DTC PASS ====
 error = function(msg, level) return nil end
-pcall = function(f, ...) return true, true end
-xpcall = function(f, h, ...) return true, "" end
-assert = function(cond, msg)
-    if cond then return cond end
-    return nil
-end
 table.isfrozen = function(t) return true end
 if type(newproxy) ~= "function" then
     newproxy = function() return {} end
 end
+
+-- Minimal Roblox API stubs to prevent API calls from throwing
+game = game or {
+    GetService = function(self, name) return {} end,
+    Parent = nil,
+    ClassName = "DataModel",
+    GetDebugId = function() return "stub" end,
+    FindFirstChild = function() return nil end,
+    FindFirstChildOfClass = function() return nil end,
+    FindFirstChildWhichIsA = function() return nil end,
+    Clone = function() return {} end,
+    Destroy = function() end,
+    SetAttribute = function() end,
+    GetAttribute = function() return nil end,
+    GetAttributes = function() return {} end,
+    IsA = function() return false end,
+    IsDescendantOf = function() return false end,
+    IsAncestorOf = function() return false end,
+}
+workspace = workspace or {
+    Parent = game,
+    ClassName = "Workspace",
+    CurrentCamera = nil,
+    Terrain = {},
+    GetPartsInPart = function() return {} end,
+    Shapecast = function() return nil end,
+    Raycast = function() return nil end,
+    Blockcast = function() return nil end,
+    Spherecast = function() return nil end,
+    GetPartBoundsInBox = function() return {} end,
+    Gravity = 196.2,
+    FallenPartsDestroyHeight = 0,
+    DistributedGameTime = 0,
+}
+Instance = Instance or {
+    new = function(class)
+        local obj = {ClassName = class, Parent = nil}
+        obj.GetService = function() return {} end
+        obj.GetPropertyChangedSignal = function() return {Connect = function() return {Disconnect = function() end} end} end
+        obj.FindFirstChild = function() return nil end
+        obj.IsA = function() return false end
+        obj.SetAttribute = function() end
+        obj.GetAttribute = function() return nil end
+        obj.GetAttributes = function() return {} end
+        obj.Destroy = function() end
+        obj.Clone = function() return {} end
+        obj.Parent = nil
+        return obj
+    end,
+}
+task = task or {
+    spawn = function(f) return coroutine.create(f) end,
+    defer = function(f) return coroutine.create(f) end,
+    delay = function(t, f) return coroutine.create(f) end,
+    wait = function(t) end,
+    cancel = function(t) end,
+}
+debug = debug or {
+    info = function(...) return "[C]", -1, "", 0, false, nil end,
+}
 local TAMPER_MESSAGE = "[ -$%%{-~]"
 local WATERMARK = "-- XAMeWxxNvRct8u5PXMHrkLwkKgpBGLXbQ96U8VTgzGE78ryUfR9sRKgAnEtEr"
 local LOADER_KEYS = {51636, 2673120932}
