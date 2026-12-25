@@ -963,14 +963,30 @@ Lighting.GetSunPosition = Lighting.GetSunPosition or function() return {} end
 
 -- RunService extensions
 RunService = RunService or {}
-RunService.Heartbeat = RunService.Heartbeat or {
-    Connect = function(self, f) local c = {Connected = true, Disconnect = function() c.Connected = false end}; return c end,
-    Wait = function() return 0.016 end,
-    Once = function() return function() end end,
-    Connected = true,
-}
-RunService.Stepped = RunService.Stepped or {Connect = function() return {Connected = true, Disconnect = function() end} end, Wait = function() return 0.016 end}
-RunService.RenderStepped = RunService.RenderStepped or {Connect = function() return {Connected = true, Disconnect = function() end} end, Wait = function() return 0.016 end}
+-- RBXScriptConnection factory
+local function _rbx_conn()
+    local c = {Connected = true, Disconnect = function(self) self.Connected = false end}
+    _set_type(c, "RBXScriptConnection")
+    return c
+end
+-- RBXScriptSignal factory that fires callbacks immediately with a valid dt
+local function _rbx_signal()
+    local sig = {}
+    sig.Connect = function(self, f)
+        if type(f) == "function" then pcall(f, 0.016) end
+        return _rbx_conn()
+    end
+    sig.Once = function(self, f)
+        if type(f) == "function" then pcall(f, 0.016) end
+        return _rbx_conn()
+    end
+    sig.Wait = function(self) return 0.016 end
+    _set_type(sig, "RBXScriptSignal")
+    return sig
+end
+RunService.Heartbeat = RunService.Heartbeat or _rbx_signal()
+RunService.Stepped = RunService.Stepped or _rbx_signal()
+RunService.RenderStepped = RunService.RenderStepped or _rbx_signal()
 RunService.PreRender = RunService.PreRender or {Connect = function() return {Connected = true, Disconnect = function() end} end}
 RunService.PostRender = RunService.PostRender or {Connect = function() return {Connected = true, Disconnect = function() end} end}
 RunService.PreSimulation = RunService.PreSimulation or {Connect = function() return {Connected = true, Disconnect = function() end} end}
