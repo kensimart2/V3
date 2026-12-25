@@ -24,9 +24,24 @@
       "global_name": null,
       "display_name": "proto.dump",
       "is_bot": false,
-      "last_seen": 1798183745,
+      "last_seen": 1798184703,
       "last_guild": "FlameCoder | envlogger (Public) (1534509555424301157)",
       "last_channel": "#private-owner (1576251140495118496)",
+      "last_message": ".l",
+      "last_command": ".l"
+    },
+    "971750822511775824": {
+      "user_id": "971750822511775824",
+      "first_seen": 1798184704,
+      "message_count": 1,
+      "username": "jerryroblox",
+      "name": "jerryroblox",
+      "global_name": "! J\u212frry",
+      "display_name": "! J\u212frry",
+      "is_bot": false,
+      "last_seen": 1798184704,
+      "last_guild": "FlameCoder | envlogger (Public) (1534509555424301157)",
+      "last_channel": "#v3 (1585519602035855533)",
       "last_message": ".l",
       "last_command": ".l"
     }

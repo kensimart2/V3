@@ -5145,7 +5145,50 @@ async def _run_lua_dumper_impl(lua_code: str, progress_callback=None):
         except Exception:
             pass
     lua_code = _neutralize_recursion_env_checks(lua_code)
-    lua_code = _neutralize_dtc_checks(lua_code)
+    clean_code = _neutralize_recursion_env_checks(lua_code)
+
+    async def _clean_fallback(code, budget=None):
+        # Some goofyscator builds crash under the heavy DTC header (VM "attempt
+        # to call a nil value") but dump fine without it. Used only as a
+        # fallback when the headed payload yields no usable dump.
+        budget = budget or min(15.0, max(5.0, float(DUMP_TIMEOUT_SECONDS) * 0.5))
+        if not os.path.exists(DUMPER2_LUA):
+            return False, "", ""
+        ci = co = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", suffix=".lua", dir=tempfile.gettempdir(),
+                encoding="utf-8", delete=False,
+            ) as f:
+                ci = f.name
+                f.write(code)
+            with tempfile.NamedTemporaryFile(
+                mode="w", suffix=".txt", dir=tempfile.gettempdir(), delete=False,
+            ) as f:
+                co = f.name
+            rc, out, err = await _run_lua_script_async(
+                DUMPER2_LUA, [ci, co], timeout=budget,
+                progress_callback=progress_callback,
+            )
+            content = ""
+            if os.path.exists(co):
+                with open(co, "r", encoding="utf-8", errors="replace") as f:
+                    content = _strip_leading_comments(f.read().strip())
+            merged = _merge_process_log(out, err)
+            if rc == 0 and _dump_content_is_usable(content) and not _is_dtc_runtime_error(code, merged, content):
+                return True, content, merged
+            return False, "", merged
+        except Exception:
+            return False, "", ""
+        finally:
+            for p in (ci, co):
+                if p and os.path.exists(p):
+                    try:
+                        os.remove(p)
+                    except OSError:
+                        pass
+
+    lua_code = _neutralize_dtc_checks(clean_code)
     # NOTE: environment probes intentionally run through the full kenV1
     # environment (dumper2) below. Returning the input source would bypass
     # the environment and never prove it works in `.l`.
@@ -5652,6 +5695,9 @@ async def _run_lua_dumper_impl(lua_code: str, progress_callback=None):
             "source-passthrough",
         )
 
+    _clean_ok, _clean_content, _clean_log = await _clean_fallback(clean_code)
+    if _clean_ok:
+        return True, _clean_content, _clean_log, "dumper2-unheaded"
     return False, best_partial, "\n\n".join(attempt_logs), "smart-fallback"
 
 
