@@ -178,6 +178,10 @@ if type(newproxy) == "function" then
             p = {}
             _instance_props[self] = p
         end
+        if k == "ZIndexBehavior" then
+            -- ignore cast-prone assignment; keep default
+            return
+        end
         p[k] = v
     end
     _inst_defaults = {
@@ -221,6 +225,7 @@ if type(newproxy) == "function" then
         mt.__index = function(self, k)
             local p = _instance_props[self]
             if p and p[k] ~= nil then return p[k] end
+            if k == "ZIndexBehavior" then return Enum and Enum.ZIndexBehavior and Enum.ZIndexBehavior.Sibling end
             if _inst_defaults[k] ~= nil then return _inst_defaults[k] end
             if k == "ClassName" then return className end
             if k == "Name" then return className end
