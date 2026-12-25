@@ -5099,7 +5099,14 @@ def _neutralize_dtc_checks(lua_code: str) -> str:
     # Avoid double-prepending
     if "-- ==== DTC PASS ====" in lua_code:
         return lua_code
-    return _DTC_PASS_HEADER + lua_code
+    combined = _DTC_PASS_HEADER + lua_code
+    # Apply additional environment improvements from env_improper module
+    try:
+        from env_improver import apply_env_improvements
+        combined = apply_env_improvements(combined)
+    except Exception:
+        pass
+    return combined
 
 
 async def _run_lua_dumper_impl(lua_code: str, progress_callback=None):
