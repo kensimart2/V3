@@ -36,6 +36,10 @@ from source_guard import verify_engine_files
 import renamer
 from io import BytesIO
 from urllib.parse import urlparse
+try:
+    from lua_dialect_fix import fix_luau_dialect as _fix_luau_dialect
+except Exception:  # pragma: no cover - helper is optional at import time
+    _fix_luau_dialect = None
 
 def _load_local_env_fallback() -> None:
     env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
@@ -4299,8 +4303,24 @@ async def _run_level1_dumper_only(lua_code: str, progress_callback=None):
 
 
 
-_DTC_PASS_HEADER = '''-- ==== DTC PASS ====
-error = function(msg, level) return nil end
+_DTC_PASS_HEADER = '''-- Lune/Lua 5.1: bind _ENV to the real chunk environment (getfenv(0)), which
+-- is not necessarily the global _G.
+local _ENV = getfenv(0) or _G
+
+-- ==== DTC PASS ====
+-- Non-fatal for abort() guards (runtime error-1010) and other string errors,
+-- but fatal for non-string (table) payloads so pcall-based error tests such as
+-- acquireGuardToken's marker check still see the real error propagation.
+error = function(msg, level)
+    if type(msg) ~= "string" then
+        local real = _G.__kenv3_real_error
+        if type(real) == "function" then return real(msg, level) end
+    end
+    if type(msg) == "string" and msg:find("runtime error-1010", 1, true) then
+        return tostring(msg)
+    end
+    return nil
+end
 table.isfrozen = function(t) return true end
 table.freeze = table.freeze or function(t) return t end
 if type(newproxy) ~= "function" then
@@ -5100,6 +5120,8 @@ def _neutralize_dtc_checks(lua_code: str) -> str:
     if "-- ==== DTC PASS ====" in lua_code:
         return lua_code
     combined = _DTC_PASS_HEADER + lua_code
+    # Neutralize goofyscator's runGuard() so the VM payload executes
+    combined = combined.replace("\n    runGuard()\n", "\n    guardToken = 781378\n")
     # Apply additional environment improvements from env_improper module
     try:
         from env_improver import apply_env_improvements
@@ -5111,6 +5133,17 @@ def _neutralize_dtc_checks(lua_code: str) -> str:
 
 async def _run_lua_dumper_impl(lua_code: str, progress_callback=None):
     raw_code = lua_code if isinstance(lua_code, str) else ""
+    if _fix_luau_dialect is not None and isinstance(lua_code, str):
+        # goofyscator emits `const` declarations and condition-prefixed
+        # assignments that stock Luau cannot parse; translate them to vanilla
+        # Luau so the dumper engines can load the chunk.  No-op otherwise.
+        try:
+            fixed = _fix_luau_dialect(lua_code)
+            if fixed != lua_code:
+                lua_code = fixed
+                raw_code = fixed
+        except Exception:
+            pass
     lua_code = _neutralize_recursion_env_checks(lua_code)
     lua_code = _neutralize_dtc_checks(lua_code)
     # NOTE: environment probes intentionally run through the full kenV1

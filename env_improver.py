@@ -31,7 +31,12 @@ __all__ = [
 # perilaku engine. Stubs lain menggunakan `or` untuk tidak menimpa mesin asli.
 # ---------------------------------------------------------------------------
 
-ENHANCED_HEADER: Final[str] = r'''-- ==== ENV IMPROVER ====
+ENHANCED_HEADER: Final[str] = r'''-- Lune/Lua 5.1: the chunk environment is not the global _G and _ENV is a nil
+-- global, so bind _ENV to the actual chunk environment (getfenv(0)) before any
+-- stub writes; otherwise writes silently land on the wrong table.
+local _ENV = getfenv(0) or _G
+
+-- ==== ENV IMPROVER ====
 
 -- ================= USERDATA CORE OBJECTS (game, workspace, instances) =================
 -- game dan workspace harus bertipe "userdata" agar lolos type() check dari eUNC / jnkie.
@@ -235,6 +240,7 @@ if type(newproxy) == "function" then
         mt.__newindex = _inst_newindex
         mt.__tostring = function(self) return className .. ": " .. tostring(_instance_props[self] and _instance_props[self].Name or className) end
         mt.__metatable = "locked"
+        mt.__type = "userdata"
         return mt
     end
 
@@ -300,6 +306,11 @@ task = task or {
     synchronize = function() end,
     desynchronize = function() end,
 }
+-- goofyscator's guard reads task through its environment fallback (_G); mirror
+-- the stub there as well as in the chunk environment, otherwise environment.task
+-- resolves to nil and `environment.task.defer` aborts the guard.
+pcall(function() rawset(_G, "task", task) end)
+pcall(function() rawset(_ENV, "task", task) end)
 debug = {
     info = function(...) return "[C]", -1, "", 0, false, nil end,
     traceback = function(...) return "stack traceback" end,
@@ -312,6 +323,10 @@ debug = {
 -- jnkie checks debug.getinfo(func).source == "=[C]" for all core functions.
 local _c_meta = setmetatable({}, {__mode = "k"})
 local function _mark_c(fn, name, args, variadic)
+    -- Some engines (notably Lune/Luau) omit optional C functions such as
+    -- string.dump; indexing a nil key raises "table index is nil" and would
+    -- abort the whole header before the target script ever runs.
+    if fn == nil then return end
     _c_meta[fn] = {name = name or "unknown", args = args or 0, variadic = variadic or false}
 end
 local _real_debug_info = debug.info
@@ -459,6 +474,7 @@ end)
 -- Make error non-fatal so obfuscated scripts' abort() guards don't terminate execution.
 -- abort() calls error(msg, 0); by returning instead of raising, guard checks pass through.
 local _real_error = error
+pcall(function() rawset(_G, "__kenv3_real_error", _real_error) end)
 error = function(msg, level)
     -- Wrap in pcall so the original error raises inside pcall and is caught,
     -- preventing lune from printing "runtime error:" to stderr (which the
@@ -471,11 +487,22 @@ pcall(function() rawset(_G, "error", error) end)
 
 -- string.sub: tolerate non-string first args and return "" instead of nil
 local _real_string_sub = string.sub
-string.sub = function(s, i, j)
+local function _patched_string_sub(s, i, j)
     if type(s) ~= "string" then s = tostring(s) end
     local r = _real_string_sub(s, i, j)
     if r == nil then return "" end
     return r
+end
+-- The sandbox may expose a read-only `string` table (frozen stdlib). Assigning
+-- directly then raises "attempt to modify a readonly table" and aborts the
+-- header, so fall back to a writable copy when the assignment is rejected.
+local _string_sub_ok = pcall(function() string.sub = _patched_string_sub end)
+if not _string_sub_ok then
+    local _string_copy = {}
+    for _k, _v in pairs(string) do _string_copy[_k] = _v end
+    _string_copy.sub = _patched_string_sub
+    pcall(function() rawset(_ENV, "string", _string_copy) end)
+    pcall(function() rawset(_G, "string", _string_copy) end)
 end
 pcall(function() rawset(_ENV, "string", string) end)
 pcall(function() rawset(_G, "string", string) end)
@@ -1525,17 +1552,29 @@ for _, cls in ipairs({
 end
 
 -- ================= EXTENDED MATH / STRING / TABLE =================
-math.clamp = math.clamp or function(v, lo, hi) if v < lo then return lo end; if v > hi then return hi end; return v end
-math.sign = math.sign or function(v) if v > 0 then return 1 end; if v < 0 then return -1 end; return 0 end
-math.round = math.round or function(v) return math.floor(v + 0.5) end
-math.range = math.range or function() return 0 end
-math.noise = math.noise or function() return 0 end
-math.signal = math.signal or function() return 0 end
-math.random = math.random or function() return 0 end
-math.randomseed = math.randomseed or function() end
-math.lerp = math.lerp or function(a, b, t) return a + (b - a) * t end
-math.isnan = math.isnan or function(v) return v ~= v end
-math.huge = math.huge or (1/0)
+-- Stdlib tables may be frozen for NEW keys (existing keys still writable), so
+-- building writable copies and installing them avoids "attempt to modify a
+-- readonly table" when the extensions add missing functions.
+local function _writable_copy(tbl)
+    local copy = {}
+    for k, v in pairs(tbl) do copy[k] = v end
+    return copy
+end
+local _math = _writable_copy(math)
+_math.clamp = _math.clamp or function(v, lo, hi) if v < lo then return lo end; if v > hi then return hi end; return v end
+_math.sign = _math.sign or function(v) if v > 0 then return 1 end; if v < 0 then return -1 end; return 0 end
+_math.round = _math.round or function(v) return math.floor(v + 0.5) end
+_math.range = _math.range or function() return 0 end
+_math.noise = _math.noise or function() return 0 end
+_math.signal = _math.signal or function() return 0 end
+_math.random = _math.random or function() return 0 end
+_math.randomseed = _math.randomseed or function() end
+_math.lerp = _math.lerp or function(a, b, t) return a + (b - a) * t end
+_math.isnan = _math.isnan or function(v) return v ~= v end
+_math.huge = _math.huge or (1/0)
+pcall(function() rawset(_ENV, "math", _math) end)
+pcall(function() rawset(_G, "math", _math) end)
+math = _math
 
 -- bit32 (not present in lune sandbox by default; pure-math impl, no & | ~ << >>)
 pcall(function()
@@ -1614,20 +1653,28 @@ pcall(function()
     if type(bit32.replace) == "function" then _mark_c(bit32.replace, "replace", 4, false) end
 end)
 
-string.split = string.split or function(s, d) local r = {}; for part in s:gmatch("([^" .. d .. "]+)") do table.insert(r, part) end; return r end
-string.pack = string.pack or function() return "" end
-string.packsize = string.packsize or function() return 0 end
-string.unpack = string.unpack or function() return nil end
-string.dump = string.dump or function() return "" end
+local _string_ext = _writable_copy(string)
+_string_ext.split = _string_ext.split or function(s, d) local r = {}; for part in s:gmatch("([^" .. d .. "]+)") do table.insert(r, part) end; return r end
+_string_ext.pack = _string_ext.pack or function() return "" end
+_string_ext.packsize = _string_ext.packsize or function() return 0 end
+_string_ext.unpack = _string_ext.unpack or function() return nil end
+_string_ext.dump = _string_ext.dump or function() return "" end
+pcall(function() rawset(_ENV, "string", _string_ext) end)
+pcall(function() rawset(_G, "string", _string_ext) end)
+string = _string_ext
 
-table.clear = table.clear or function(t) for k in pairs(t) do t[k] = nil end end
-table.clone = table.clone or function(t) local c = {}; for k, v in pairs(t) do c[k] = v end; return c end
-table.create = table.create or function(n, v) local t = {}; for i = 1, n do t[i] = v end; return t end
-table.find = table.find or function(t, v) for k, x in pairs(t) do if x == v then return k end end; return nil end
-table.maxn = table.maxn or function(t) local m = 0; for k in pairs(t) do if type(k) == "number" and k > m then m = k end end; return m end
-table.pack = table.pack or function(...) return {n = select("#", ...), ...} end
-table.unpack = table.unpack or unpack
-table.move = table.move or function(t, f, e, t2, s) return t2 end
+local _table_ext = _writable_copy(table)
+_table_ext.clear = _table_ext.clear or function(t) for k in pairs(t) do t[k] = nil end end
+_table_ext.clone = _table_ext.clone or function(t) local c = {}; for k, v in pairs(t) do c[k] = v end; return c end
+_table_ext.create = _table_ext.create or function(n, v) local t = {}; for i = 1, n do t[i] = v end; return t end
+_table_ext.find = _table_ext.find or function(t, v) for k, x in pairs(t) do if x == v then return k end end; return nil end
+_table_ext.maxn = _table_ext.maxn or function(t) local m = 0; for k in pairs(t) do if type(k) == "number" and k > m then m = k end end; return m end
+_table_ext.pack = _table_ext.pack or function(...) return {n = select("#", ...), ...} end
+_table_ext.unpack = _table_ext.unpack or unpack
+_table_ext.move = _table_ext.move or function(t, f, e, t2, s) return t2 end
+pcall(function() rawset(_ENV, "table", _table_ext) end)
+pcall(function() rawset(_G, "table", _table_ext) end)
+table = _table_ext
 
 -- ================= INSTANCE HANDLE (for goofyscator compatibility) =================
 -- dumper2.lua sets env.InstanceHandle = _apiRegistry._instanceHandleLib, and _G is
@@ -1638,6 +1685,7 @@ local _ih_objects = {}
 local _ih_proto = newproxy(true)
 local _ih_proto_mt = getmetatable(_ih_proto)
 _ih_proto_mt.__tostring = function() return "InstanceHandle" end
+_ih_proto_mt.__type = "userdata"
 InstanceHandle = {
     new = function(obj)
         if _ih_cache[obj] then return _ih_cache[obj] end
@@ -1672,13 +1720,27 @@ setfenv = setfenv or function(f, env) return f end
 -- ================= NEWPROXY =================
 -- newproxy already handled above if available
 
--- ================= STANDARD LIBRARIES FROZEN (readonly) =================
-pcall(function()
-    local readonly_mt = {__newindex = function() error("attempt to modify a readonly table", 2) end, __metatable = "locked"}
-    if type(string) == "table" then setmetatable(string, readonly_mt) end
-    if type(table) == "table" then setmetatable(table, readonly_mt) end
-    if type(math) == "table" then setmetatable(math, readonly_mt) end
-end)
+-- ================= STDLIB FREEZE =================
+-- string/table/math are intentionally NOT frozen: obfuscated scripts extend
+-- them (string.split, table.pack, math.remap, ...) and the writable-copy pass
+-- below installs writable globals for the DTC header. Other libraries that
+-- need protection stay frozen/readonly in their own sections.
+
+-- ================= WRITABLE STDLIB COPIES FOR DTC PASS =================
+-- The DTC pass appends missing functions to coroutine/debug/os/io/...; some
+-- engines freeze those tables for NEW keys. Install writable copies after all
+-- overrides above so the DTC header can extend them without aborting.
+local function _install_writable_copy(name)
+    local tbl = _ENV[name] or _G[name]
+    if type(tbl) ~= "table" then return end
+    local copy = {}
+    for k, v in pairs(tbl) do copy[k] = v end
+    pcall(function() rawset(_ENV, name, copy) end)
+    pcall(function() rawset(_G, name, copy) end)
+end
+for _, _name in ipairs({"coroutine", "debug", "os", "io", "package", "utf8", "buffer", "vector", "bit32", "string", "table", "math"}) do
+    _install_writable_copy(_name)
+end
 
 -- ================= LOADSTRING =================
 -- loadstring kept as-is from engine; ensure it returns a function
