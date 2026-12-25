@@ -3,17 +3,17 @@
     "1578991380938883155": {
       "user_id": "1578991380938883155",
       "first_seen": 1797871022,
-      "message_count": 223,
+      "message_count": 224,
       "username": "cpnk1",
       "name": "cpnk1",
       "global_name": "Lurnc",
       "display_name": "Lurnc",
       "is_bot": false,
-      "last_seen": 1798172932,
+      "last_seen": 1798173884,
       "last_guild": "FlameCoder | envlogger (Public) (1534509555424301157)",
       "last_channel": "#private-owner (1576251140495118496)",
-      "last_message": ".l",
-      "last_command": ".l"
+      "last_message": ".uptime",
+      "last_command": ".uptime"
     },
     "1011450300185448448": {
       "user_id": "1011450300185448448",
@@ -24,7 +24,7 @@
       "global_name": null,
       "display_name": "proto.dump",
       "is_bot": false,
-      "last_seen": 1798173789,
+      "last_seen": 1798173872,
       "last_guild": "FlameCoder | envlogger (Public) (1534509555424301157)",
       "last_channel": "#private-owner (1576251140495118496)",
       "last_message": ".l",
