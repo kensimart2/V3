@@ -18,15 +18,15 @@
     "1011450300185448448": {
       "user_id": "1011450300185448448",
       "first_seen": 1797871072,
-      "message_count": 52,
+      "message_count": 53,
       "username": "proto.dump",
       "name": "proto.dump",
       "global_name": null,
       "display_name": "proto.dump",
       "is_bot": false,
-      "last_seen": 1798183447,
+      "last_seen": 1798183629,
       "last_guild": "FlameCoder | envlogger (Public) (1534509555424301157)",
-      "last_channel": "#private-owner (1576251140495118496)",
+      "last_channel": "#v3 (1585519602035855533)",
       "last_message": ".l",
       "last_command": ".l"
     }
