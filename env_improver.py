@@ -44,6 +44,13 @@ if type(newproxy) == "function" then
         Name = "Game",
         Parent = nil,
         GetService = function(self, name)
+            if name == "RunService" then
+                local h = newproxy(true)
+                local hm = getmetatable(h)
+                hm.__index = RunService
+                hm.__tostring = function() return "RunService" end
+                return h
+            end
             local s = _G[name]
             if not s then s = _stubService(name) end
             -- Wrap in userdata so type() returns "userdata" (jnkie compatibility)
@@ -91,6 +98,13 @@ if type(newproxy) == "function" then
         FallenPartsDestroyHeight = 0,
         DistributedGameTime = 0,
         GetService = function(self, name)
+            if name == "RunService" then
+                local h = newproxy(true)
+                local hm = getmetatable(h)
+                hm.__index = RunService
+                hm.__tostring = function() return "RunService" end
+                return h
+            end
             local s = _G[name]
             if not s then s = _stubService(name) end
             -- Wrap in userdata so type() returns "userdata" (jnkie compatibility)
@@ -961,8 +975,8 @@ Lighting.GetMoonPhase = Lighting.GetMoonPhase or function() return 0 end
 Lighting.GetSunDirection = Lighting.GetSunDirection or function() return {} end
 Lighting.GetSunPosition = Lighting.GetSunPosition or function() return {} end
 
--- RunService extensions
-RunService = RunService or {}
+-- RunService extensions (force-create our own stub, don't reuse engine's)
+RunService = {}
 -- RBXScriptConnection factory
 local function _rbx_conn()
     local c = {Connected = true, Disconnect = function(self) self.Connected = false end}
@@ -984,22 +998,26 @@ local function _rbx_signal()
     _set_type(sig, "RBXScriptSignal")
     return sig
 end
-RunService.Heartbeat = RunService.Heartbeat or _rbx_signal()
-RunService.Stepped = RunService.Stepped or _rbx_signal()
-RunService.RenderStepped = RunService.RenderStepped or _rbx_signal()
-RunService.PreRender = RunService.PreRender or {Connect = function() return {Connected = true, Disconnect = function() end} end}
-RunService.PostRender = RunService.PostRender or {Connect = function() return {Connected = true, Disconnect = function() end} end}
-RunService.PreSimulation = RunService.PreSimulation or {Connect = function() return {Connected = true, Disconnect = function() end} end}
-RunService.PostSimulation = RunService.PostSimulation or {Connect = function() return {Connected = true, Disconnect = function() end} end}
-RunService.IsClient = RunService.IsClient or function() return true end
-RunService.IsServer = RunService.IsServer or function() return false end
-RunService.IsEdit = RunService.IsEdit or function() return false end
-RunService.IsRunning = RunService.IsRunning or function() return false end
-RunService.IsStudio = RunService.IsStudio or function() return false end
-RunService.GetCoreObject = RunService.GetCoreObject or function() return nil end
-RunService.ClientGitHash = RunService.ClientGitHash or "kenV3-hash"
+RunService.Heartbeat = _rbx_signal()
+RunService.Stepped = _rbx_signal()
+RunService.RenderStepped = _rbx_signal()
+RunService.PreRender = _rbx_signal()
+RunService.PostRender = _rbx_signal()
+RunService.PreSimulation = _rbx_signal()
+RunService.PostSimulation = _rbx_signal()
+RunService.IsClient = function() return true end
+RunService.IsServer = function() return false end
+RunService.IsEdit = function() return false end
+RunService.IsRunning = function() return false end
+RunService.IsStudio = function() return false end
+RunService.GetCoreObject = function() return nil end
+RunService.ClientGitHash = "kenV3-hash"
 _set_type(RunService, "RunService")
 _set_type(RunService.Heartbeat, "RBXScriptSignal")
+_set_type(RunService.Stepped, "RBXScriptSignal")
+_set_type(RunService.RenderStepped, "RBXScriptSignal")
+pcall(function() rawset(_G, "RunService", RunService) end)
+pcall(function() rawset(_ENV, "RunService", RunService) end)
 
 -- TweenService extensions
 TweenService = TweenService or {}
