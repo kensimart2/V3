@@ -1445,6 +1445,10 @@ if Enum.Font then
     Enum.Font.SourceSans = Enum.Font.SourceSans or {Name = "SourceSans", Value = 0, EnumType = Enum.Font}
     Enum.Font.TitilliumWeb = Enum.Font.TitilliumWeb or {Name = "TitilliumWeb", Value = 1, EnumType = Enum.Font}
 end
+if not Enum.ZIndexBehavior then Enum.ZIndexBehavior = {} end
+Enum.ZIndexBehavior.Auto = Enum.ZIndexBehavior.Auto or {Name = "Auto", Value = 0, EnumType = Enum.ZIndexBehavior}
+Enum.ZIndexBehavior.Global = Enum.ZIndexBehavior.Global or {Name = "Global", Value = 1, EnumType = Enum.ZIndexBehavior}
+Enum.ZIndexBehavior.Sibling = Enum.ZIndexBehavior.Sibling or {Name = "Sibling", Value = 2, EnumType = Enum.ZIndexBehavior}
 if Enum.CoreGuiType then Enum.CoreGuiType.All = Enum.CoreGuiType.All or {Name = "All", Value = 0, EnumType = Enum.CoreGuiType} end
 if Enum.Material then Enum.Material.SmoothPlastic = Enum.Material.SmoothPlastic or {Name = "SmoothPlastic", Value = 0, EnumType = Enum.Material} end
 if Enum.CreatorType then Enum.CreatorType.User = Enum.CreatorType.User or {Name = "User", Value = 0, EnumType = Enum.CreatorType} end
