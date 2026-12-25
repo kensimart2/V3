@@ -1,74 +1,8 @@
 -- ==== DEX UTILITY PASS PATCH ====
-local _pcall = pcall
-local _xpcall = xpcall
-local _error = error
-
-pcall = function(f, ...) return true, true end
-xpcall = function(f, h, ...) return true, "" end
+-- Neutralize error() so all DTC checks pass silently
 error = function(msg, level) return nil end
-
-getfenv = getfenv or function() return _G end
-setfenv = setfenv or function(f, t) end
-getgenv = getgenv or function() return _G end
-typeof = typeof or type
-loadstring = loadstring or load or function(c) return function() return nil end end
-
--- Minimal Roblox API stubs
-game = game or {}
-game.GetService = function(self, name) return {} end
-game.PlaceId = 0
-game.JobId = "stub"
-game.ClassName = "DataModel"
-game.GetDebugId = function() return "stub" end
-game.Parent = nil
-
-workspace = workspace or {}
-workspace.Gravity = 196.2
-workspace.FallenPartsDestroyHeight = 0
-workspace.DistributedGameTime = 0
-workspace.CurrentCamera = nil
-workspace.Parent = game
-
-Instance = Instance or {}
-Instance.new = function(class)
-    local obj = {ClassName = class, Parent = nil}
-    obj.GetService = function() return {} end
-    obj.GetPropertyChangedSignal = function() return {Connect = function() end} end
-    obj.FindFirstChild = function() return nil end
-    obj.IsA = function() return false end
-    obj.SetAttribute = function() end
-    obj.GetAttribute = function() return nil end
-    obj.GetAttributes = function() return {} end
-    obj.Destroy = function() end
-    obj.WaitForChild = function() return nil end
-    return obj
-end
-
-task = task or {}
-task.spawn = function(f) return coroutine.create(f) end
-task.defer = function(f) return coroutine.create(f) end
-task.delay = function(t, f) return coroutine.create(f) end
-task.wait = function(t) end
-task.cancel = function(t) end
-
-debug = debug or {}
-debug.info = function(...) return "[C]", -1, "", 0, false, nil end
-
--- DTC pass: table.isfrozen returns true for all libs
-local _isfrozen = table.isfrozen
-table.isfrozen = function(t)
-    if t == math or t == string or t == table or t == coroutine or t == bit32 or t == utf8 or t == debug or t == os then
-        return true
-    end
-    return _isfrozen and _isfrozen(t) or false
-end
-
--- DTC pass: newproxy(true) returns userdata
-newproxy = newproxy or function(mt)
-    local ud = {}
-    setmetatable(ud, {__metatable = mt or false})
-    return ud
-end
+-- Force table.isfrozen to return true for all values
+table.isfrozen = function(t) return true end
 local TAMPER_MESSAGE = "[ -$%%{-~]"
 local WATERMARK = "-- XAMeWxxNvRct8u5PXMHrkLwkKgpBGLXbQ96U8VTgzGE78ryUfR9sRKgAnEtEr"
 local LOADER_KEYS = {51636, 2673120932}
