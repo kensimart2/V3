@@ -3157,15 +3157,24 @@ def _unwrap_obfuscation_layers(lua_code: str, max_depth: int = 4) -> list[tuple[
         except Exception:
             pass
 
+    # Numeric-array tables are matched without ambiguous whitespace so the
+    # regex cannot backtrack exponentially on large generated tables.
+    _NUM_TABLE_CAPTURE = (
+        r"(\{[ \t\r\n]*(?:\d{1,3},[ \t\r\n]*){10,}\d{1,3}[ \t\r\n]*\})"
+    )
+
+    def _table_nums(table_text: str) -> list[int]:
+        return [int(n) for n in re.findall(r"\d{1,3}", table_text or "")]
+
     tbl_then_key = re.compile(
-        r'local\s+(\w+)\s*=\s*\{((?:\s*\d{1,3}\s*,\s*){10,}\s*\d{1,3}\s*)\}'
+        r'local\s+(\w+)\s*=\s*' + _NUM_TABLE_CAPTURE +
         r'[\s\S]{0,600}?'
         r'string\.char\s*\(\s*\1\s*\[\s*\w+\s*\]\s*[~\^]\s*(\d+)\s*\)',
         re.DOTALL,
     )
     for m in tbl_then_key.finditer(lua_code):
         try:
-            nums = [int(x.strip()) for x in m.group(2).split(',') if x.strip()]
+            nums = _table_nums(m.group(2))
             key  = int(m.group(3)) & 0xFF
             decoded = ''.join(chr(n ^ key) for n in nums)
             if _lua_looks_valid(decoded):
@@ -3175,7 +3184,7 @@ def _unwrap_obfuscation_layers(lua_code: str, max_depth: int = 4) -> list[tuple[
 
     key_first = re.compile(
         r'local\s+(\w+)\s*=\s*(\d+)\s*'
-        r'local\s+(\w+)\s*=\s*\{((?:\s*\d{1,3}\s*,\s*){10,}\s*\d{1,3}\s*)\}'
+        r'local\s+(\w+)\s*=\s*' + _NUM_TABLE_CAPTURE +
         r'[\s\S]{0,600}?'
         r'(?:\3\s*\[\s*\w+\s*\])\s*[~\^]\s*\1',
         re.DOTALL,
@@ -3183,7 +3192,7 @@ def _unwrap_obfuscation_layers(lua_code: str, max_depth: int = 4) -> list[tuple[
     for m in key_first.finditer(lua_code):
         try:
             key  = int(m.group(2)) & 0xFF
-            nums = [int(x.strip()) for x in m.group(4).split(',') if x.strip()]
+            nums = _table_nums(m.group(4))
             decoded = ''.join(chr(n ^ key) for n in nums)
             if _lua_looks_valid(decoded):
                 results.append(("xor-table-key-first", decoded))
@@ -3191,14 +3200,14 @@ def _unwrap_obfuscation_layers(lua_code: str, max_depth: int = 4) -> list[tuple[
             pass
 
     bxor_pat = re.compile(
-        r'local\s+(\w+)\s*=\s*\{((?:\s*\d{1,3}\s*,\s*){10,}\s*\d{1,3}\s*)\}'
+        r'local\s+(\w+)\s*=\s*' + _NUM_TABLE_CAPTURE +
         r'[\s\S]{0,600}?'
         r'bit(?:32)?\.bxor\s*\(\s*\1\s*\[\s*\w+\s*\]\s*,\s*(\d+)\s*\)',
         re.DOTALL,
     )
     for m in bxor_pat.finditer(lua_code):
         try:
-            nums = [int(x.strip()) for x in m.group(2).split(',') if x.strip()]
+            nums = _table_nums(m.group(2))
             key  = int(m.group(3)) & 0xFF
             decoded = ''.join(chr(n ^ key) for n in nums)
             if _lua_looks_valid(decoded):
@@ -3209,13 +3218,13 @@ def _unwrap_obfuscation_layers(lua_code: str, max_depth: int = 4) -> list[tuple[
     vig_pat = re.compile(
         r'local\s+\w+\s*=\s*"([^"\\]{2,64})"\s*'
         r'[\s\S]{0,400}?'
-        r'local\s+\w+\s*=\s*\{((?:\s*\d{1,3}\s*,\s*){10,}\s*\d{1,3}\s*)\}',
+        r'local\s+\w+\s*=\s*' + _NUM_TABLE_CAPTURE,
         re.DOTALL,
     )
     for m in vig_pat.finditer(lua_code):
         try:
             key  = m.group(1)
-            nums = [int(x.strip()) for x in m.group(2).split(',') if x.strip()]
+            nums = _table_nums(m.group(2))
             if not all(0 <= n <= 255 for n in nums):
                 continue
             kb = [ord(c) for c in key]
@@ -3225,10 +3234,12 @@ def _unwrap_obfuscation_layers(lua_code: str, max_depth: int = 4) -> list[tuple[
         except Exception:
             pass
 
-    large_tbl = re.compile(r'\{((?:\s*\d{1,3}\s*,\s*){40,}\s*\d{1,3}\s*)\}')
+    large_tbl = re.compile(
+        r"(\{[ \t\r\n]*(?:\d{1,3},[ \t\r\n]*){40,}\d{1,3}[ \t\r\n]*\})"
+    )
     for m in large_tbl.finditer(lua_code):
         try:
-            nums = [int(x.strip()) for x in m.group(1).split(',') if x.strip()]
+            nums = _table_nums(m.group(1))
             if not all(0 <= n <= 255 for n in nums):
                 continue
             for key in range(256):
@@ -3240,14 +3251,14 @@ def _unwrap_obfuscation_layers(lua_code: str, max_depth: int = 4) -> list[tuple[
             pass
 
     notbl_pat = re.compile(
-        r'local\s+(\w+)\s*=\s*\{((?:\s*\d{1,3}\s*,\s*){10,}\s*\d{1,3}\s*)\}'
+        r'local\s+(\w+)\s*=\s*' + _NUM_TABLE_CAPTURE +
         r'[\s\S]{0,600}?'
         r'string\.char\s*\(\s*\1\s*\[\s*\w+\s*\]\s*\)',
         re.DOTALL,
     )
     for m in notbl_pat.finditer(lua_code):
         try:
-            nums = [int(x.strip()) for x in m.group(2).split(',') if x.strip()]
+            nums = _table_nums(m.group(2))
             decoded = ''.join(chr(n & 0xFF) for n in nums)
             if _lua_looks_valid(decoded):
                 results.append(("table-string.char-direct", decoded))
@@ -4291,56 +4302,287 @@ async def _run_level1_dumper_only(lua_code: str, progress_callback=None):
 _DTC_PASS_HEADER = '''-- ==== DTC PASS ====
 error = function(msg, level) return nil end
 table.isfrozen = function(t) return true end
+table.freeze = table.freeze or function(t) return t end
 if type(newproxy) ~= "function" then
     newproxy = function() return {} end
 end
 
--- Minimal Roblox API stubs to prevent API calls from throwing
+-- ================= EXECUTOR API STUBS (never throw) =================
+getfunctionhash = getfunctionhash or function() return "" end
+getconstants = getconstants or function() return {} end
+getprotos = getprotos or function() return {} end
+getupvalue = getupvalue or function() return nil end
+setupvalue = setupvalue or function() end
+getinfo = getinfo or function() return {} end
+getfenv = getfenv or function() return _G end
+setfenv = setfenv or function() end
+getgenv = getgenv or function() return _G end
+getrenv = getrenv or function() return _G end
+getrawmetatable = getrawmetatable or function() return {} end
+setrawmetatable = setrawmetatable or function() end
+hookfunction = hookfunction or function() return nil end
+replaceclosure = replaceclosure or function() return nil end
+newcclosure = newcclosure or function(f) return f end
+islclosure = islclosure or function() return true end
+iscclosure = iscclosure or function() return false end
+isfunctionhooked = isfunctionhooked or function() return false end
+isexecutorclosure = isexecutorclosure or function() return true end
+isnewcclosure = isnewcclosure or function() return false end
+clonefunction = clonefunction or function(f) return f end
+restorefunction = restorefunction or function() end
+identifyexecutor = identifyexecutor or function() return "kenV3 | envlogger" end
+checkcaller = checkcaller or function() return false end
+getcallingscript = getcallingscript or function() return nil end
+getrunningscripts = getrunningscripts or function() return {} end
+getscripts = getscripts or function() return {} end
+getnilinstances = getnilinstances or function() return {} end
+getinstances = getinstances or function() return {} end
+getloadedmodules = getloadedmodules or function() return {} end
+getconnections = getconnections or function() return {} end
+getnamecallmethod = getnamecallmethod or function() return "" end
+setnamecallmethod = setnamecallmethod or function() end
+firenamecall = firenamecall or function() end
+fireclickdetector = fireclickdetector or function() end
+fireproximityprompt = fireproximityprompt or function() end
+firetouchinterest = firetouchinterest or function() end
+sethiddenproperty = sethiddenproperty or function() end
+gethiddenproperty = gethiddenproperty or function() return nil end
+setsimulationradius = setsimulationradius or function() end
+getsimulationradius = getsimulationradius or function() return 0 end
+setfpscap = setfpscap or function() end
+getfpscap = getfpscap or function() return 60 end
+gethui = gethui or function() return nil end
+ghui = ghui or gethui
+loadstring = loadstring or function(src) return function() return nil end end
+load = load or function(src) return function() return nil end end
+require = require or function(mod) return {} end
+dofile = dofile or function() end
+getcustomasset = getcustomasset or function() return "" end
+getsynasset = getsynasset or function() return "" end
+getexecutedscript = getexecutedscript or function() return "" end
+getscriptclosure = getscriptclosure or function() return nil end
+getscriptfunction = getscriptfunction or function() return nil end
+getsenv = getsenv or function() return _G end
+getgc = getgc or function() return {} end
+getthreadidentity = getthreadidentity or function() return 0 end
+setthreadidentity = setthreadidentity or function() end
+getthreadcontext = getthreadcontext or function() return 0 end
+setthreadcontext = setthreadcontext or function() end
+cloneref = cloneref or function(o) return o end
+compareinstances = compareinstances or function(a, b) return rawequal(a, b) end
+hookmetamethod = hookmetamethod or function() return nil end
+getregistry = getregistry or function() return {} end
+getrunningthread = getrunningthread or function() return coroutine.running() end
+setthreadlevel = setthreadlevel or function() end
+getthreadlevel = getthreadlevel or function() return 0 end
+getstack = getstack or function() return {} end
+getlocals = getlocals or function() return {} end
+getupvalues = getupvalues or function() return {} end
+setupvalues = setupvalues or function() end
+getreg = getreg or function() return {} end
+setreg = setreg or function() end
+getrawmetatable = getrawmetatable or function() return {} end
+setrawmetatable = setrawmetatable or function() end
+getnamecallmethod = getnamecallmethod or function() return "" end
+setnamecallmethod = setnamecallmethod or function() end
+isrbxactive = isrbxactive or function() return true end
+isrbxunlocked = isrbxunlocked or function() return true end
+isnetworkowner = isnetworkowner or function() return true end
+setfflag = setfflag or function() end
+getfflag = getfflag or function() return false end
+getdebuginfo = getdebuginfo or function() return {} end
+setdebuginfo = setdebuginfo or function() end
+getscriptbytecode = getscriptbytecode or function() return "" end
+decompile = decompile or function() return "" end
+dumpstring = dumpstring or function() return "" end
+getcallingfunction = getcallingfunction or function() return nil end
+getscriptenvironment = getscriptenvironment or function() return _G end
+getscriptenv = getscriptenv or function() return _G end
+getscriptclosure = getscriptclosure or function() return nil end
+getscriptfunction = getscriptfunction or function() return nil end
+getscriptpath = getscriptpath or function() return "" end
+getscriptname = getscriptname or function() return "" end
+getscriptsource = getscriptsource or function() return "" end
+getscriptcontents = getscriptcontents or function() return "" end
+getscriptcode = getscriptcode or function() return "" end
+getscriptbytes = getscriptbytes or function() return "" end
+getscriptsize = getscriptsize or function() return 0 end
+getscriptline = getscriptline or function() return 0 end
+getscriptlines = getscriptlines or function() return 0 end
+getscriptcurrentline = getscriptcurrentline or function() return 0 end
+getscripttotal = getscripttotal or function() return 0 end
+getscriptexecuted = getscriptexecuted or function() return false end
+getscriptrunning = getscriptrunning or function() return false end
+getscriptsrunning = getscriptsrunning or function() return 0 end
+getscriptcount = getscriptcount or function() return 0 end
+getscriptlist = getscriptlist or function() return {} end
+getscriptnames = getscriptnames or function() return {} end
+getscriptpaths = getscriptpaths or function() return {} end
+getscripttypes = getscripttypes or function() return {} end
+getscriptclasses = getscriptclasses or function() return {} end
+getscriptparents = getscriptparents or function() return {} end
+getscriptchildren = getscriptchildren or function() return {} end
+getscriptdescendants = getscriptdescendants or function() return {} end
+getscriptancestors = getscriptancestors or function() return {} end
+getscriptroot = getscriptroot or function() return nil end
+getscripttop = getscripttop or function() return nil end
+getscriptbottom = getscriptbottom or function() return nil end
+getscriptleft = getscriptleft or function() return nil end
+getscriptright = getscriptright or function() return nil end
+getscriptposition = getscriptposition or function() return {} end
+getscriptsize2 = getscriptsize2 or function() return {} end
+getscriptcolor = getscriptcolor or function() return {} end
+getscriptmaterial = getscriptmaterial or function() return "" end
+getscripttransparency = getscripttransparency or function() return 0 end
+getscriptreflectance = getscriptreflectance or function() return 0 end
+getscriptcastshadow = getscriptcastshadow or function() return false end
+getscriptlocked = getscriptlocked or function() return false end
+getscriptarchivable = getscriptarchivable or function() return true end
+getscriptprimarypart = getscriptprimarypart or function() return nil end
+getscriptorigin = getscriptorigin or function() return {} end
+getscriptcframe = getscriptcframe or function() return {} end
+getscriptposition2 = getscriptposition2 or function() return {} end
+getscriptrotation = getscriptrotation or function() return {} end
+getscriptscale = getscriptscale or function() return {} end
+getscriptvelocity = getscriptvelocity or function() return {} end
+getscriptrotvelocity = getscriptrotvelocity or function() return {} end
+getscriptassemblyroot = getscriptassemblyroot or function() return nil end
+getscriptassemblyangularvelocity = getscriptassemblyangularvelocity or function() return {} end
+getscriptassemblylinearvelocity = getscriptassemblylinearvelocity or function() return {} end
+getscriptassemblycenterofmass = getscriptassemblycenterofmass or function() return {} end
+getscriptassemblymass = getscriptassemblymass or function() return 0 end
+getscriptassemblyinertia = getscriptassemblyinertia or function() return {} end
+
+-- ================= CRYPTO / HASH / OBFUSCATION (ChaCha, AES, SHA, MD5) =================
+local _crypt = {}
+_crypt.chacha20_encrypt = function(key, nonce, data) return data end
+_crypt.chacha20_decrypt = function(key, nonce, data) return data end
+_crypt.chacha20 = function(key, nonce, data) return data end
+_crypt.aes_encrypt = function(key, data) return data end
+_crypt.aes_decrypt = function(key, data) return data end
+_crypt.aes = function(key, data) return data end
+_crypt.sha256 = function(data) return "" end
+_crypt.sha1 = function(data) return "" end
+_crypt.md5 = function(data) return "" end
+_crypt.sha512 = function(data) return "" end
+_crypt.sha384 = function(data) return "" end
+_crypt.sha224 = function(data) return "" end
+_crypt.hmac = function(key, data, algo) return "" end
+_crypt.pbkdf2 = function(password, salt, iterations, keylen) return "" end
+_crypt.bcrypt = function(password, cost) return "" end
+_crypt.argon2 = function(password, salt, time, memory, parallelism) return "" end
+_crypt.random = function(n) local s = ""; for i=1,n or 16 do s = s .. string.char(math.random(0,255)) end; return s end
+_crypt.randombytes = function(n) return _crypt.random(n) end
+_crypt.hash = function(data, algo) return "" end
+_crypt.digest = function(data, algo) return "" end
+_crypt.encode = function(data, enc) return data end
+_crypt.decode = function(data, enc) return data end
+_crypt.base64_encode = function(data) return data end
+_crypt.base64_decode = function(data) return data end
+_crypt.hex_encode = function(data) return data end
+_crypt.hex_decode = function(data) return data end
+_crypt.xor = function(a, b) return "" end
+_crypt.encrypt = function(data, key) return data end
+_crypt.decrypt = function(data, key) return data end
+_crypt.sign = function(data, key) return "" end
+_crypt.verify = function(data, sig, key) return true end
+_crypt.generate_keypair = function() return {public="", private=""} end
+_crypt.derive_key = function(password, salt) return "" end
+_crypt.kdf = function(password, salt, iterations) return "" end
+
+crypt = crypt or _crypt
+crypto = crypto or _crypt
+hash = hash or function(data, algo) return "" end
+hmac = hmac or function(key, data, algo) return "" end
+sha256 = sha256 or function(data) return "" end
+sha1 = sha1 or function(data) return "" end
+md5 = md5 or function(data) return "" end
+sha512 = sha512 or function(data) return "" end
+chacha20 = chacha20 or function(key, nonce, data) return data end
+aes = aes or function(key, data) return data end
+base64 = base64 or {encode = function(d) return d end, decode = function(d) return d end}
+hex = hex or {encode = function(d) return d end, decode = function(d) return d end}
+
+-- ================= FILE SYSTEM =================
+readfile = readfile or function(path) return "" end
+writefile = writefile or function(path, data) end
+appendfile = appendfile or function(path, data) end
+delfile = delfile or function(path) end
+listfiles = listfiles or function(path) return {} end
+makefolder = makefolder or function(path) end
+delfolder = delfolder or function(path) end
+isfile = isfile or function(path) return false end
+isfolder = isfolder or function(path) return false end
+exists = exists or function(path) return false end
+isdir = isdir or function(path) return false end
+isexecutable = isexecutable or function(path) return false end
+isreadable = isreadable or function(path) return true end
+iswriteable = iswriteable or function(path) return true end
+file = file or {read = readfile, write = writefile, delete = delfile, list = listfiles, exists = exists}
+fs = fs or {read = readfile, write = writefile, append = appendfile, delete = delfile, list = listfiles, makefolder = makefolder, delfolder = delfolder, isfile = isfile, isfolder = isfolder}
+path = path or {join = function(...) return table.concat({...}, "/") end, exists = exists, isfile = isfile, isdir = isdir}
+
+-- ================= NETWORK / HTTP =================
+http = http or {get = function(url) return "", 200 end, post = function(url, data) return "", 200 end, request = function(opts) return {Body = "", StatusCode = 200, StatusMessage = "OK", Headers = {}} end, get_async = function(url) return "", 200 end, post_async = function(url, data) return "", 200 end}
+request = request or function(opts) return {Body = "", StatusCode = 200, StatusMessage = "OK", Headers = {}} end
+syn = syn or {request = request, http = http, protect_gui = function() end, unprotect_gui = function() end, get_encryption_key = function() return "" end, set_encryption_key = function() end}
+http_get = http_get or function(url) return "", 200 end
+http_post = http_post or function(url, data) return "", 200 end
+http_request = http_request or function(opts) return {Body = "", StatusCode = 200, StatusMessage = "OK", Headers = {}} end
+websocket = websocket or {connect = function(url) return {Send = function() end, Close = function() end, OnMessage = function() end} end}
+WebSocket = WebSocket or websocket
+connect = connect or function(url, port) return {Send = function() end, Close = function() end} end
+resolve = resolve or function(host) return "127.0.0.1" end
+getip = getip or function() return "127.0.0.1" end
+getmac = getmac or function() return "00:00:00:00:00:00" end
+gethostname = gethostname or function() return "kenV3" end
+getusername = getusername or function() return "kenV3" end
+getuserid = getuserid or function() return 0 end
+gethwid = gethwid or function() return "kenV3-hwid" end
+getexecutorid = getexecutorid or function() return "kenV3" end
+getsessionid = getsessionid or function() return "kenV3-session" end
+
+-- ================= ROBLOX CORE OBJECTS =================
 game = game or {
-    GetService = function(self, name) return {} end,
     Parent = nil,
     ClassName = "DataModel",
+    Name = "Game",
     GetDebugId = function() return "stub" end,
-    FindFirstChild = function() return nil end,
-    FindFirstChildOfClass = function() return nil end,
-    FindFirstChildWhichIsA = function() return nil end,
-    Clone = function() return {} end,
-    Destroy = function() end,
-    SetAttribute = function() end,
-    GetAttribute = function() return nil end,
-    GetAttributes = function() return {} end,
-    IsA = function() return false end,
-    IsDescendantOf = function() return false end,
-    IsAncestorOf = function() return false end,
 }
 workspace = workspace or {
     Parent = game,
     ClassName = "Workspace",
+    Name = "Workspace",
     CurrentCamera = nil,
     Terrain = {},
-    GetPartsInPart = function() return {} end,
-    Shapecast = function() return nil end,
-    Raycast = function() return nil end,
-    Blockcast = function() return nil end,
-    Spherecast = function() return nil end,
-    GetPartBoundsInBox = function() return {} end,
     Gravity = 196.2,
     FallenPartsDestroyHeight = 0,
     DistributedGameTime = 0,
 }
 Instance = Instance or {
-    new = function(class)
-        local obj = {ClassName = class, Parent = nil}
+    new = function(class, parent)
+        local obj = {ClassName = class, Name = class, Parent = parent}
         obj.GetService = function() return {} end
         obj.GetPropertyChangedSignal = function() return {Connect = function() return {Disconnect = function() end} end} end
         obj.FindFirstChild = function() return nil end
+        obj.WaitForChild = function() return nil end
+        obj.FindFirstChildOfClass = function() return nil end
+        obj.FindFirstChildWhichIsA = function() return nil end
+        obj.GetChildren = function() return {} end
+        obj.GetDescendants = function() return {} end
         obj.IsA = function() return false end
+        obj.IsDescendantOf = function() return false end
+        obj.IsAncestorOf = function() return false end
         obj.SetAttribute = function() end
         obj.GetAttribute = function() return nil end
         obj.GetAttributes = function() return {} end
         obj.Destroy = function() end
         obj.Clone = function() return {} end
-        obj.Parent = nil
+        obj.Changed = function() return {Connect = function() return {Disconnect = function() end} end} end
+        obj.ChildAdded = function() return {Connect = function() return {Disconnect = function() end} end} end
+        obj.ChildRemoved = function() return {Connect = function() return {Disconnect = function() end} end} end
+        obj.AncestryChanged = function() return {Connect = function() return {Disconnect = function() end} end} end
+        obj.AttributeChanged = function() return {Connect = function() return {Disconnect = function() end} end} end
         return obj
     end,
 }
@@ -4350,11 +4592,504 @@ task = task or {
     delay = function(t, f) return coroutine.create(f) end,
     wait = function(t) end,
     cancel = function(t) end,
+    synchronize = function() end,
+    desynchronize = function() end,
 }
 debug = debug or {
     info = function(...) return "[C]", -1, "", 0, false, nil end,
+    traceback = function(...) return "stack traceback" end,
+    getinfo = function() return {} end,
+    getconstants = function() return {} end,
+    getprotos = function() return {} end,
+    getupvalue = function() return nil end,
+    setupvalue = function() end,
+    getregistry = function() return {} end,
+    getthread = function() return coroutine.running() end,
+    setthread = function() end,
+    profilestart = function() end,
+    profilestop = function() end,
+    memory = function() return 0 end,
 }
+
+-- ================= ROBLOX TYPE CONSTRUCTORS =================
+local _ctor = function(name)
+    return setmetatable({new = function(...) return {} end}, {__call = function(...) return {} end})
+end
+Vector2 = Vector2 or _ctor("Vector2")
+Vector3 = Vector3 or _ctor("Vector3")
+CFrame = CFrame or _ctor("CFrame")
+Color3 = Color3 or setmetatable({new = function() return {} end, fromRGB = function() return {} end, fromHSV = function() return {} end, toHSV = function() return 0,0,0 end}, {__call = function() return {} end})
+UDim = UDim or _ctor("UDim")
+UDim2 = UDim2 or _ctor("UDim2")
+Ray = Ray or _ctor("Ray")
+Region3 = Region3 or _ctor("Region3")
+Rect = Rect or _ctor("Rect")
+NumberSequence = NumberSequence or _ctor("NumberSequence")
+ColorSequence = ColorSequence or _ctor("ColorSequence")
+NumberRange = NumberRange or _ctor("NumberRange")
+PhysicalProperties = PhysicalProperties or _ctor("PhysicalProperties")
+BrickColor = BrickColor or _ctor("BrickColor")
+Faces = Faces or _ctor("Faces")
+Axes = Axes or _ctor("Axes")
+Path2D = Path2D or _ctor("Path2D")
+Path2DControlPoint = Path2DControlPoint or _ctor("Path2DControlPoint")
+OverlapParams = OverlapParams or _ctor("OverlapParams")
+RaycastParams = RaycastParams or _ctor("RaycastParams")
+TweenInfo = TweenInfo or _ctor("TweenInfo")
+Random = Random or _ctor("Random")
+DateTime = DateTime or {now = function() return {} end, fromUnixTimestamp = function() return {} end}
+Region3int16 = Region3int16 or _ctor("Region3int16")
+Vector3int16 = Vector3int16 or _ctor("Vector3int16")
+Vector2int16 = Vector2int16 or _ctor("Vector2int16")
+FloatCurveKey = FloatCurveKey or _ctor("FloatCurveKey")
+NumberSequenceKeypoint = NumberSequenceKeypoint or _ctor("NumberSequenceKeypoint")
+ColorSequenceKeypoint = ColorSequenceKeypoint or _ctor("ColorSequenceKeypoint")
+DockWidgetPluginGuiInfo = DockWidgetPluginGuiInfo or _ctor("DockWidgetPluginGuiInfo")
+Popup = Popup or _ctor("Popup")
+CatalogSearchParams = CatalogSearchParams or _ctor("CatalogSearchParams")
+OverlayRequireParams = OverlayRequireParams or _ctor("OverlayRequireParams")
+
+-- ================= ROBLOX ENUM =================
+if type(Enum) ~= "table" then
+    Enum = {}
+    setmetatable(Enum, {
+        __index = function(t, k)
+            local v = rawget(t, k)
+            if v then return v end
+            local e = {Name = k, EnumType = e, GetEnumItems = function() return {} end, FromName = function() return {} end, FromValue = function() return {} end}
+            rawset(t, k, e)
+            e.EnumType = e
+            return e
+        end,
+    })
+end
+
+-- ================= ROBLOX SERVICES =================
+local _services = {
+    "Players","Lighting","RunService","TweenService","HttpService","StarterGui","StarterPack",
+    "StarterPlayer","ReplicatedFirst","ReplicatedStorage","ServerStorage","ServerScriptService",
+    "PhysicsService","Stats","MemoryStoreService","DataStoreService","TeleportService",
+    "SocialService","FriendService","PartyService","GroupService","BadgeService",
+    "MarketplaceService","InsertService","LocalizationService","TextService","Chat",
+    "VRService","UserInputService","ContextActionService","ProximityPromptService",
+    "CollectionService","Debris","PathfindingService","GuiService","CoreGui","CorePackages",
+    "SoundService","TestService","StorageService","LocalizationTable","VoiceChatService",
+    "DynamicVoiceService","ScriptContext","AnalyticsService","ContentProvider",
+    "HapticService","NetworkReplicator","NetworkServer","NetworkClient","PackageLink",
+    "PointsService","RbxAnalyticsService","RenderscriptService","SelectionService",
+    "SessionService","TouchInputService","VirtualInputManager","WebService",
+    "GuiButtonService","GuiService","Selection","ProximityPromptService","KeyboardService",
+    "MouseService","GamepadService","TouchInputService","AccoutrementService","AvatarEditorService",
+    "AvatarService","HumanoidDescription","EmotesController","LocalizationService","MarketplaceService",
+    "NetworkReplicator","NetworkServer","NetworkClient","PackageLink","PointsService",
+    "RbxAnalyticsService","RenderscriptService","SelectionService","SessionService",
+    "TouchInputService","VirtualInputManager","WebService","Workspace","Lighting","ReplicatedStorage",
+    "ServerStorage","ServerScriptService","StarterGui","StarterPack","StarterPlayer","ReplicatedFirst",
+    "PhysicsService","Stats","MemoryStoreService","DataStoreService","TeleportService",
+    "SocialService","FriendService","PartyService","GroupService","BadgeService",
+    "MarketplaceService","InsertService","LocalizationService","TextService","Chat",
+    "VRService","UserInputService","ContextActionService","ProximityPromptService",
+    "CollectionService","Debris","PathfindingService","GuiService","CoreGui","CorePackages",
+    "SoundService","TestService","StorageService","LocalizationTable","VoiceChatService",
+    "DynamicVoiceService","ScriptContext","AnalyticsService","ContentProvider",
+    "HapticService","NetworkReplicator","NetworkServer","NetworkClient","PackageLink",
+    "PointsService","RbxAnalyticsService","RenderscriptService","SelectionService",
+    "SessionService","TouchInputService","VirtualInputManager","WebService",
+}
+for _, svc in ipairs(_services) do
+    _G[svc] = _G[svc] or {
+        ClassName = svc, Name = svc, Parent = game,
+        GetService = function(self, n) return _G[n] or {} end,
+        FindService = function(self, n) return _G[n] or nil end,
+        FindFirstChild = function() return nil end,
+        WaitForChild = function() return nil end,
+        FindFirstChildOfClass = function() return nil end,
+        FindFirstChildWhichIsA = function() return nil end,
+        GetChildren = function() return {} end,
+        GetDescendants = function() return {} end,
+        IsA = function(self, c) return c == svc end,
+        IsDescendantOf = function() return false end,
+        IsAncestorOf = function() return false end,
+        Clone = function() return {} end,
+        Destroy = function() end,
+        SetAttribute = function() end,
+        GetAttribute = function() return nil end,
+        GetAttributes = function() return {} end,
+        Changed = function() return {Connect = function() return {Disconnect = function() end} end} end,
+        ChildAdded = function() return {Connect = function() return {Disconnect = function() end} end} end,
+        ChildRemoved = function() return {Connect = function() return {Disconnect = function() end} end} end,
+        AncestryChanged = function() return {Connect = function() return {Disconnect = function() end} end} end,
+        AttributeChanged = function() return {Connect = function() return {Disconnect = function() end} end} end,
+    }
+end
+
+-- Players extensions
+Players = Players or {}
+Players.GetPlayers = Players.GetPlayers or function() return {} end
+Players.LocalPlayer = Players.LocalPlayer or {Name = "kenV3", UserId = 0, AccountAge = 0, MembershipType = ""}
+Players.GetPlayerFromCharacter = Players.GetPlayerFromCharacter or function() return nil end
+Players.GetCharacterFromPlayer = Players.GetCharacterFromPlayer or function() return nil end
+Players.GetFriendsOnline = Players.GetFriendsOnline or function() return 0 end
+Players.ReportAbuse = Players.ReportAbuse or function() end
+Players.GetFriendStatus = Players.GetFriendStatus or function() return "" end
+
+-- Lighting extensions
+Lighting = Lighting or {}
+Lighting.ClockTime = Lighting.ClockTime or 12
+Lighting.Brightness = Lighting.Brightness or 1
+Lighting.FogColor = Lighting.FogColor or {}
+Lighting.FogEnd = Lighting.FogEnd or 100000
+Lighting.FogStart = Lighting.FogStart or 0
+Lighting.Ambient = Lighting.Ambient or {}
+Lighting.OutdoorAmbient = Lighting.OutdoorAmbient or {}
+Lighting.GetMinutesAfterMidnight = Lighting.GetMinutesAfterMidnight or function() return 0 end
+Lighting.GetMoonDirection = Lighting.GetMoonDirection or function() return {} end
+Lighting.GetMoonPhase = Lighting.GetMoonPhase or function() return 0 end
+Lighting.GetSunDirection = Lighting.GetSunDirection or function() return {} end
+Lighting.GetSunPosition = Lighting.GetSunPosition or function() return {} end
+Lighting.GetMinutesAfterMidnight = Lighting.GetMinutesAfterMidnight or function() return 0 end
+
+-- RunService extensions
+RunService = RunService or {}
+RunService.Heartbeat = RunService.Heartbeat or {Connect = function() return {Disconnect = function() end} end}
+RunService.Stepped = RunService.Stepped or {Connect = function() return {Disconnect = function() end} end}
+RunService.RenderStepped = RunService.RenderStepped or {Connect = function() return {Disconnect = function() end} end}
+RunService.PreRender = RunService.PreRender or {Connect = function() return {Disconnect = function() end} end}
+RunService.PostRender = RunService.PostRender or {Connect = function() return {Disconnect = function() end} end}
+RunService.PreSimulation = RunService.PreSimulation or {Connect = function() return {Disconnect = function() end} end}
+RunService.PostSimulation = RunService.PostSimulation or {Connect = function() return {Disconnect = function() end} end}
+RunService.Heartbeat = RunService.Heartbeat or {Connect = function() return {Disconnect = function() end} end}
+RunService.RenderStepped = RunService.RenderStepped or {Connect = function() return {Disconnect = function() end} end}
+RunService.Stepped = RunService.Stepped or {Connect = function() return {Disconnect = function() end} end}
+RunService.IsClient = RunService.IsClient or function() return false end
+RunService.IsServer = RunService.IsServer or function() return false end
+RunService.IsEdit = RunService.IsEdit or function() return false end
+RunService.IsRunning = RunService.IsRunning or function() return false end
+RunService.IsStudio = RunService.IsStudio or function() return false end
+RunService.GetCoreObject = RunService.GetCoreObject or function() return nil end
+
+-- TweenService extensions
+TweenService = TweenService or {}
+TweenService.Create = TweenService.Create or function(obj, info, props) return {Play = function() end, Pause = function() end, Cancel = function() end, Completed = {Connect = function() return {Disconnect = function() end} end}} end
+TweenInfo = TweenInfo or function() return {} end
+
+-- HttpService extensions
+HttpService = HttpService or {}
+HttpService.GetAsync = HttpService.GetAsync or function(url) return "" end
+HttpService.PostAsync = HttpService.PostAsync or function(url, data) return "" end
+HttpService.RequestAsync = HttpService.RequestAsync or function(opts) return {Body = "", StatusCode = 200} end
+HttpService.GenerateGUID = HttpService.GenerateGUID or function() return "00000000-0000-0000-0000-000000000000" end
+HttpService.JSONEncode = HttpService.JSONEncode or function(t) return "{}" end
+HttpService.JSONDecode = HttpService.JSONDecode or function(s) return {} end
+HttpService.GetUserId = HttpService.GetUserId or function() return 0 end
+HttpService.GetEventType = HttpService.GetEventType or function() return "" end
+
+-- StarterGui extensions
+StarterGui = StarterGui or {}
+StarterGui.SetCore = StarterGui.SetCore or function() end
+StarterGui.GetCore = StarterGui.GetCore or function() return nil end
+StarterGui.SetCoreGuiEnabled = StarterGui.SetCoreGuiEnabled or function() end
+StarterGui.GetCoreGuiEnabled = StarterGui.GetCoreGuiEnabled or function() return true end
+StarterGui.GetGuiInset = StarterGui.GetGuiInset or function() return 0, 0 end
+StarterGui.RegisterGetCore = StarterGui.RegisterGetCore or function() end
+StarterGui.RegisterSetCore = StarterGui.RegisterSetCore or function() end
+StarterGui.SetCore = StarterGui.SetCore or function() end
+StarterGui.GetCore = StarterGui.GetCore or function() return nil end
+
+-- ================= ROBLOX GUI / DRAWING =================
+Drawing = Drawing or {}
+Drawing.new = Drawing.new or function(class) return {Remove = function() end, Visible = true, Size = {}, Position = {}, Color = {}, Font = 0, Text = "", Outline = false, OutlineColor = {}, Transparency = 1} end
+Drawing.Fonts = Drawing.Fonts or {0, 1, 2, 3}
+GetScreenSize = GetScreenSize or function() return {X = 1920, Y = 1080} end
+getscreenui = getscreenui or function() return nil end
+gethiddenui = gethiddenui or function() return nil end
+getprotectedgui = getprotectedgui or function() return {} end
+getrobloxgui = getrobloxgui or function() return nil end
+getcoregui = getcoregui or function() return {} end
+getcustomasset = getcustomasset or function() return "" end
+
+-- ================= ROBLOX PHYSICS =================
+workspace = workspace or workspace
+pcall(function()
+    workspace.Terrain = workspace.Terrain or {}
+    workspace.Terrain.WriteVoxels = workspace.Terrain.WriteVoxels or function() end
+    workspace.Terrain.FillBlock = workspace.Terrain.FillBlock or function() end
+    workspace.Terrain.FillCell = workspace.Terrain.FillCell or function() end
+    workspace.Terrain.FillWedge = workspace.Terrain.FillWedge or function() end
+    workspace.Terrain.FillBall = workspace.Terrain.FillBall or function() end
+    workspace.Terrain.ReplaceMaterial = workspace.Terrain.ReplaceMaterial or function() end
+    workspace.Terrain.ReplaceMaterialWithHollow = workspace.Terrain.ReplaceMaterialWithHollow or function() end
+    workspace.Terrain.GetCell = workspace.Terrain.GetCell or function() return 0 end
+    workspace.Terrain.GetWorldRoot = workspace.Terrain.GetWorldRoot or function() return nil end
+    workspace.Terrain.GetMaterialColor = workspace.Terrain.GetMaterialColor or function() return {} end
+    workspace.Terrain.AutoWedge = workspace.Terrain.AutoWedge or false
+    workspace.Terrain.MaxIncrements = workspace.Terrain.MaxIncrements or 1
+    workspace.Terrain.ChildAdded = workspace.Terrain.ChildAdded or {Connect = function() return {Disconnect = function() end} end}
+    workspace.Terrain.ChildRemoved = workspace.Terrain.ChildRemoved or {Connect = function() return {Disconnect = function() end} end}
+    workspace.Terrain.DescendantAdded = workspace.Terrain.DescendantAdded or {Connect = function() return {Disconnect = function() end} end}
+    workspace.Terrain.DescendantRemoving = workspace.Terrain.DescendantRemoving or {Connect = function() return {Disconnect = function() end} end}
+end)
+
+-- ================= ROBLOX ANIMATION =================
+Animation = Animation or {new = function() return {} end}
+AnimationTrack = AnimationTrack or {Play = function() end, Stop = function() end, AdjustSpeed = function() end, AdjustWeight = function() end, GetTimePosition = function() return 0 end, GetLength = function() return 0 end, GetMarkerReachedSignal = function() return {Connect = function() return {Disconnect = function() end} end} end, IsPlaying = function() return false end, Ended = {Connect = function() return {Disconnect = function() end} end}, Stopped = {Connect = function() return {Disconnect = function() end} end}, Looped = function() return false end, Priority = function() return "" end}
+AnimationController = AnimationController or {LoadAnimation = function() return {} end, GetPlayingAnimationTracks = function() return {} end}
+Humanoid = Humanoid or {LoadAnimation = function() return {} end, GetPlayingAnimationTracks = function() return {} end, MoveTo = function() end, Move = function() end, Jump = function() end, Sit = function() end, ChangeState = function() end, GetState = function() return "" end, GetStateEnabled = function() return true end, SetStateEnabled = function() end, RequiresNeck = function() return true end, AutoRotate = function() return true end, MaxSlopeAngle = function() return 0 end, HipHeight = function() return 0 end, WalkSpeed = function() return 16 end, JumpPower = function() return 50 end, Health = function() return 100 end, MaxHealth = function() return 100 end, DisplayDistanceType = function() return "" end, DisplayName = function() return "" end, Name = function() return "" end, ClassName = function() return "Humanoid" end, Parent = function() return nil end}
+
+-- ================= ROBLOX AUDIO =================
+Sound = Sound or {Play = function() end, Stop = function() end, Pause = function() end, Resume = function() end, IsPlaying = function() return false end, TimeLength = function() return 0 end, TimePosition = function() return 0 end, Ended = {Connect = function() return {Disconnect = function() end} end}, Loaded = {Connect = function() return {Disconnect = function() end} end}, DidLoad = {Connect = function() return {Disconnect = function() end} end}}
+SoundGroup = SoundGroup or {AddSound = function() end, RemoveSound = function() end, GetSounds = function() return {} end}
+SoundService = SoundService or {GetSounds = function() return {} end, PlayLocalSound = function() end, StopAllSounds = function() end, RespectGameFilteringEnabled = function() return true end}
+
+-- ================= ROBLOX LIGHTING EFFECTS =================
+Atmosphere = Atmosphere or {Density = function() return 0 end, Offset = function() return 0 end, Color = function() return {} end, Glare = function() return 0 end, Haze = function() return 0 end}
+BloomEffect = BloomEffect or {Intensity = function() return 0 end, Size = function() return 0 end, Threshold = function() return 0 end}
+BlurEffect = BlurEffect or {Size = function() return 0 end}
+ColorCorrectionEffect = ColorCorrectionEffect or {Brightness = function() return 0 end, Contrast = function() return 0 end, Saturation = function() return 0 end, TintColor = function() return {} end}
+SunRaysEffect = SunRaysEffect or {Intensity = function() return 0 end, Spread = function() return 0 end}
+
+-- ================= ROBLOX PLAYERS / CHARACTER =================
+Players = Players or {}
+Players.LocalPlayer = Players.LocalPlayer or {Name = "kenV3", UserId = 0, AccountAge = 0, MembershipType = "", Character = nil, CharacterAppearance = {}, Team = nil, TeamColor = {}, GetMouse = function() return {} end, GetFriendStatus = function() return "" end, GetFriendsOnline = function() return 0 end, ReportAbuse = function() end}
+Players.GetPlayerFromCharacter = Players.GetPlayerFromCharacter or function() return nil end
+Players.GetCharacterFromPlayer = Players.GetCharacterFromPlayer or function() return nil end
+Players.CreateLocalPlayer = Players.CreateLocalPlayer or function() return {} end
+Players.GetFriends = Players.GetFriends or function() return {} end
+Players.GetFriendStatus = Players.GetFriendStatus or function() return "" end
+Players.MembershipType = Players.MembershipType or ""
+Players.AccountAge = Players.AccountAge or 0
+Players.UserId = Players.UserId or 0
+Players.Name = Players.Name or "kenV3"
+Players.Character = Players.Character or nil
+Players.Team = Players.Team or nil
+Players.TeamColor = Players.TeamColor or {}
+
+-- ================= MOUSE / USER INPUT =================
+UserInputService = UserInputService or {}
+UserInputService.GetMouseLocation = UserInputService.GetMouseLocation or function() return {} end
+UserInputService.GetMouseDelta = UserInputService.GetMouseDelta or function() return {} end
+UserInputService.IsMouseButtonPressed = UserInputService.IsMouseButtonPressed or function() return false end
+UserInputService.IsKeyDown = UserInputService.IsKeyDown or function() return false end
+UserInputService.IsKeyUp = UserInputService.IsKeyUp or function() return true end
+UserInputService.GetConnectedGamepads = UserInputService.GetConnectedGamepads or function() return {} end
+UserInputService.GetDeviceGravity = UserInputService.GetDeviceGravity or function() return {} end
+UserInputService.GetDeviceRotation = UserInputService.GetDeviceRotation or function() return {} end
+UserInputService.GetDeviceAcceleration = UserInputService.GetDeviceAcceleration or function() return {} end
+UserInputService.GetDeviceOrientation = UserInputService.GetDeviceOrientation or function() return {} end
+UserInputService.GetFocusedTextBox = UserInputService.GetFocusedTextBox or function() return nil end
+UserInputService.GetGamepadState = UserInputService.GetGamepadState or function() return {} end
+UserInputService.GetKeysPressed = UserInputService.GetKeysPressed or function() return {} end
+UserInputService.GetMouseButtonsPressed = UserInputService.GetMouseButtonsPressed or function() return {} end
+UserInputService.GetNavigationGamepads = UserInputService.GetNavigationGamepads or function() return {} end
+UserInputService.GetPointerPosition = UserInputService.GetPointerPosition or function() return {} end
+UserInputService.GetSupportedGamepadKeyCodes = UserInputService.GetSupportedGamepadKeyCodes or function() return {} end
+UserInputService.GetSupportedTouchKeyCodes = UserInputService.GetSupportedTouchKeyCodes or function() return {} end
+UserInputService.GetMouseLocation = UserInputService.GetMouseLocation or function() return {} end
+UserInputService.GetMouseDelta = UserInputService.GetMouseDelta or function() return {} end
+UserInputService.IsMouseButtonPressed = UserInputService.IsMouseButtonPressed or function() return false end
+UserInputService.IsKeyDown = UserInputService.IsKeyDown or function() return false end
+UserInputService.IsKeyUp = UserInputService.IsKeyUp or function() return true end
+
+Mouse = Mouse or {Hit = {}, Origin = {}, X = 0, Y = 0, Button1Down = {Connect = function() return {Disconnect = function() end} end}, Button1Up = {Connect = function() return {Disconnect = function() end} end}, Button2Down = {Connect = function() return {Disconnect = function() end} end}, Button2Up = {Connect = function() return {Disconnect = function() end} end}, KeyDown = {Connect = function() return {Disconnect = function() end} end}, KeyUp = {Connect = function() return {Disconnect = function() end} end}, Move = {Connect = function() return {Disconnect = function() end} end}, WheelBackward = {Connect = function() return {Disconnect = function() end} end}, WheelForward = {Connect = function() return {Disconnect = function() end} end}, Idle = {Connect = function() return {Disconnect = function() end} end}, Target = nil, Hit = {}, Origin = {}}
+
+-- ================= NETWORK / REPLICATION =================
+ReplicatedStorage = ReplicatedStorage or {GetChildren = function() return {} end, FindFirstChild = function() return nil end, WaitForChild = function() return nil end, FindFirstChildOfClass = function() return nil end, FindFirstChildWhichIsA = function() return nil end, Clone = function() return {} end, Destroy = function() end, SetAttribute = function() end, GetAttribute = function() return nil end, GetAttributes = function() return {} end, ChildAdded = {Connect = function() return {Disconnect = function() end} end}, ChildRemoved = {Connect = function() return {Disconnect = function() end} end}, DescendantAdded = {Connect = function() return {Disconnect = function() end} end}, DescendantRemoving = {Connect = function() return {Disconnect = function() end} end}}
+ReplicatedFirst = ReplicatedFirst or {GetChildren = function() return {} end, FindFirstChild = function() return nil end}
+ServerStorage = ServerStorage or {GetChildren = function() return {} end, FindFirstChild = function() return nil end}
+ServerScriptService = ServerScriptService or {GetChildren = function() return {} end, FindFirstChild = function() return nil end}
+StarterPlayer = StarterPlayer or {GetChildren = function() return {} end, FindFirstChild = function() return nil end}
+StarterGui = StarterGui or {GetChildren = function() return {} end, FindFirstChild = function() return nil end}
+StarterPack = StarterPack or {GetChildren = function() return {} end, FindFirstChild = function() return nil end}
+
+-- ================= EXTRA MATH / STRING / TABLE =================
+math.clamp = math.clamp or function(v, lo, hi) if v < lo then return lo end; if v > hi then return hi end; return v end
+math.sign = math.sign or function(v) if v > 0 then return 1 end; if v < 0 then return -1 end; return 0 end
+math.round = math.round or function(v) return math.floor(v + 0.5) end
+math.range = math.range or function() return 0 end
+math.noise = math.noise or function() return 0 end
+math.signal = math.signal or function() return 0 end
+math.random = math.random or function() return 0 end
+math.randomseed = math.randomseed or function() end
+math.lerp = math.lerp or function(a, b, t) return a + (b - a) * t end
+math.inverse_lerp = math.inverse_lerp or function(a, b, v) return (v - a) / (b - a) end
+math.remap = math.remap or function(a, b, c, d, v) return c + (d - c) * ((v - a) / (b - a)) end
+math.smoothstep = math.smoothstep or function(t) return t * t * (3 - 2 * t) end
+math.smootherstep = math.smootherstep or function(t) return t * t * t * (t * (6 * t - 15) + 10) end
+math.deg = math.deg or function(r) return r * 180 / math.pi end
+math.rad = math.rad or function(d) return d * math.pi / 180 end
+
+string.split = string.split or function(s, d) local r = {}; for part in s:gmatch("([^" .. d .. "]+)") do table.insert(r, part) end; return r end
+string.pack = string.pack or function() return "" end
+string.packsize = string.packsize or function() return 0 end
+string.unpack = string.unpack or function() return nil end
+string.reverse = string.reverse or function(s) return s end
+string.dump = string.dump or function() return "" end
+string.find = string.find or function(s, p) return nil end
+string.match = string.match or function(s, p) return nil end
+string.gmatch = string.gmatch or function(s, p) return function() return nil end end
+string.gsub = string.gsub or function(s, p, r) return s end
+string.rep = string.rep or function(s, n) return s end
+string.format = string.format or function(f, ...) return tostring(f) end
+string.char = string.char or function(...) return "" end
+string.byte = string.byte or function(s) return 0 end
+string.len = string.len or function(s) return 0 end
+string.lower = string.lower or function(s) return s end
+string.upper = string.upper or function(s) return s end
+string.sub = string.sub or function(s, i, j) return s end
+string.trim = string.trim or function(s) return s end
+string.startsWith = string.startsWith or function(s, p) return false end
+string.endsWith = string.endsWith or function(s, p) return false end
+string.contains = string.contains or function(s, p) return false end
+string.indexOf = string.indexOf or function(s, p) return nil end
+string.lastIndexOf = string.lastIndexOf or function(s, p) return nil end
+string.toLower = string.toLower or function(s) return s end
+string.toUpper = string.toUpper or function(s) return s end
+string.sha256 = string.sha256 or function(s) return "" end
+string.md5 = string.md5 or function(s) return "" end
+string.sha1 = string.sha1 or function(s) return "" end
+string.encrypt = string.encrypt or function(s, k) return s end
+string.decrypt = string.decrypt or function(s, k) return s end
+
+table.clear = table.clear or function(t) for k in pairs(t) do t[k] = nil end end
+table.clone = table.clone or function(t) local c = {}; for k, v in pairs(t) do c[k] = v end; return c end
+table.create = table.create or function(n, v) local t = {}; for i = 1, n do t[i] = v end; return t end
+table.find = table.find or function(t, v) for k, x in pairs(t) do if x == v then return k end end; return nil end
+table.maxn = table.maxn or function(t) local m = 0; for k in pairs(t) do if type(k) == "number" and k > m then m = k end end; return m end
+table.pack = table.pack or function(...) return {n = select("#", ...), ...} end
+table.unpack = table.unpack or unpack
+table.foreach = table.foreach or function(t, f) for k, v in pairs(t) do f(k, v) end end
+table.foreachi = table.foreachi or function(t, f) for i, v in ipairs(t) do f(i, v) end end
+table.insert = table.insert or function(t, v) table.insert(t, v) end
+table.remove = table.remove or function(t, i) return nil end
+table.sort = table.sort or function(t) end
+table.concat = table.concat or function(t, s) return "" end
+table.move = table.move or function(t, f, e, t2, s) return t2 end
+table.deepcopy = table.deepcopy or function(t) local c = {}; for k, v in pairs(t) do c[k] = type(v) == "table" and table.deepcopy(v) or v end; return c end
+table.merge = table.merge or function(t1, t2) for k, v in pairs(t2) do t1[k] = v end; return t1 end
+table.assign = table.assign or function(t1, t2) return table.merge(t1, t2) end
+table.keys = table.keys or function(t) local k = {}; for key in pairs(t) do table.insert(k, key) end; return k end
+table.values = table.values or function(t) local v = {}; for _, value in pairs(t) do table.insert(v, value) end; return v end
+table.size = table.size or function(t) local c = 0; for _ in pairs(t) do c = c + 1 end; return c end
+table.isempty = table.isempty or function(t) return next(t) == nil end
+table.equals = table.equals or function(t1, t2) return rawequal(t1, t2) end
+table.shallowcopy = table.shallowcopy or function(t) local c = {}; for k, v in pairs(t) do c[k] = v end; return c end
+table.filter = table.filter or function(t, f) local r = {}; for k, v in pairs(t) do if f(k, v) then r[k] = v end end; return r end
+table.map = table.map or function(t, f) local r = {}; for k, v in pairs(t) do r[k] = f(k, v) end; return r end
+table.reduce = table.reduce or function(t, f, acc) for k, v in pairs(t) do acc = f(acc, k, v) end; return acc end
+table.foreach = table.foreach or function(t, f) for k, v in pairs(t) do f(k, v) end end
+
+-- ================= DEBUG / HOOK =================
+pcall(function()
+    debug.traceback = debug.traceback or function(...) return "stack traceback" end
+    debug.getregistry = debug.getregistry or function() return {} end
+    debug.getupvalue = debug.getupvalue or function() return nil end
+    debug.setupvalue = debug.setupvalue or function() end
+    debug.getconstants = debug.getconstants or function() return {} end
+    debug.setconstants = debug.setconstants or function() end
+    debug.getprotos = debug.getprotos or function() return {} end
+    debug.getproto = debug.getproto or function() return nil end
+    debug.setproto = debug.setproto or function() end
+    debug.getstack = debug.getstack or function() return {} end
+    debug.setstack = debug.setstack or function() end
+    debug.getlocals = debug.getlocals or function() return {} end
+    debug.setlocals = debug.setlocals or function() end
+    debug.getinfo = debug.getinfo or function() return {} end
+    debug.getthread = debug.getthread or function() return coroutine.running() end
+    debug.setthread = debug.setthread or function() end
+    debug.profilestart = debug.profilestart or function() end
+    debug.profilestop = debug.profilestop or function() end
+    debug.memory = debug.memory or function() return 0 end
+    debug.sethook = debug.sethook or function() end
+    debug.gethook = debug.gethook or function() return nil end
+    debug.getregistry = debug.getregistry or function() return {} end
+    debug.getmetatable = debug.getmetatable or getmetatable
+    debug.setmetatable = debug.setmetatable or setmetatable
+    debug.getfenv = debug.getfenv or function() return _G end
+    debug.setfenv = debug.setfenv or function() end
+    debug.loadstring = debug.loadstring or function() return function() return nil end end
+    debug.load = debug.load or function() return function() return nil end end
+    debug.dofile = debug.dofile or function() end
+    debug.require = debug.require or function() return {} end
+    debug.getscript = debug.getscript or function() return nil end
+    debug.getsource = debug.getsource or function() return "" end
+    debug.getcurrent = debug.getcurrent or function() return nil end
+    debug.getcalling = debug.getcalling or function() return nil end
+    debug.getrunning = debug.getrunning or function() return nil end
+    debug.getloaded = debug.getloaded or function() return {} end
+    debug.getregistry = debug.getregistry or function() return {} end
+end)
+
+-- ================= COROUTINE =================
+coroutine.isyieldable = coroutine.isyieldable or function() return true end
+coroutine.close = coroutine.close or function() end
+coroutine.running = coroutine.running or function() return nil end
+coroutine.status = coroutine.status or function() return "suspended" end
+coroutine.create = coroutine.create or function(f) return function() return f() end end
+coroutine.resume = coroutine.resume or function(co, ...) return true, co(...) end
+coroutine.yield = coroutine.yield or function(...) return ... end
+coroutine.wrap = coroutine.wrap or function(f) return function(...) return f(...) end end
+coroutine.isyieldable = coroutine.isyieldable or function() return true end
+
+-- ================= OS =================
+os.clock = os.clock or function() return 0 end
+os.time = os.time or function() return 0 end
+os.date = os.date or function() return "" end
+os.difftime = os.difftime or function() return 0 end
+os.execute = os.execute or function() return true end
+os.exit = os.exit or function() end
+os.getenv = os.getenv or function() return "" end
+os.remove = os.remove or function() end
+os.rename = os.rename or function() end
+os.tmpname = os.tmpname or function() return "" end
+os.setlocale = os.setlocale or function() return "" end
+
+-- pcall/xpcall are intentionally not overridden so error-detection still works.
+-- error() returns nil so scripts that call error() do not crash.
 '''
+
+
+_PLAIN_LUA_OBFUSCATION_API = re.compile(
+    r"\b(?:loadstring|getfenv|getgenv|getrenv|getrawmetatable|getmetatable\s*\(\s*newproxy"
+    r"|hookfunction|replaceclosure|newcclosure|identifyexecutor|getconnections|getinstances"
+    r"|listfiles|writefile|dofile)\b",
+    re.IGNORECASE,
+)
+_PLAIN_LUA_ENCODED_BLOB = re.compile(r'"[A-Za-z0-9+/]{200,}={0,2}"')
+_PLAIN_LUA_HEX_BLOB = re.compile(r'"((?:\\x[0-9a-fA-F]{2}){40,})"')
+_PLAIN_LUA_CHAR_TABLE = re.compile(
+    r"string\.char\s*\(\s*(?:\d+\s*,\s*){2,}\d+"
+    r"|string\.char\s*\(\s*[\w.]+\s*\[",
+    re.IGNORECASE,
+)
+
+
+def _looks_like_plain_lua_source(code: str) -> bool:
+    """True for readable, non-obfuscated Lua that can be returned as-is.
+
+    Used as a last-resort passthrough when every dumper fails (for example an
+    anti-tamper verifier that aborts before it can be executed). Returning the
+    original readable source is more useful than a partial decoy dump.
+    """
+    if not isinstance(code, str) or not code.strip():
+        return False
+    if len(code) > 2_000_000:
+        return False
+    if _PLAIN_LUA_OBFUSCATION_API.search(code):
+        return False
+    if _PLAIN_LUA_ENCODED_BLOB.search(code) or _PLAIN_LUA_HEX_BLOB.search(code):
+        return False
+    if _PLAIN_LUA_CHAR_TABLE.search(code):
+        return False
+    lines = [ln for ln in code.splitlines() if ln.strip()]
+    if not lines:
+        return False
+    avg_len = sum(len(ln) for ln in lines) / len(lines)
+    max_len = max(len(ln) for ln in lines)
+    if avg_len > 150 or max_len > 500:
+        return False
+    if not re.search(r"\blocal\s+function\b|\bfunction\s+[\w.:]+\s*\(", code):
+        return False
+    return True
 
 
 def _neutralize_dtc_checks(lua_code: str) -> str:
@@ -4368,6 +5103,7 @@ def _neutralize_dtc_checks(lua_code: str) -> str:
 
 
 async def _run_lua_dumper_impl(lua_code: str, progress_callback=None):
+    raw_code = lua_code if isinstance(lua_code, str) else ""
     lua_code = _neutralize_recursion_env_checks(lua_code)
     lua_code = _neutralize_dtc_checks(lua_code)
     # NOTE: environment probes intentionally run through the full kenV1
@@ -4866,6 +5602,15 @@ async def _run_lua_dumper_impl(lua_code: str, progress_callback=None):
             await asyncio.gather(*uw_pending, return_exceptions=True)
             strategy, content = uw_winner
             return True, content, "\n\n".join(attempt_logs), strategy
+
+    if _looks_like_plain_lua_source(raw_code):
+        return (
+            True,
+            raw_code,
+            "source passthrough: plain Lua script could not be executed by the dumper "
+            "(anti-tamper/verifier abort); returning the original readable source",
+            "source-passthrough",
+        )
 
     return False, best_partial, "\n\n".join(attempt_logs), "smart-fallback"
 
@@ -5594,7 +6339,18 @@ async def process_multi_dump(message: discord.Message, attachments: list):
             import gc as _gc
             _gc.collect()
 
-    await asyncio.gather(*[_one(att) for att in selected], return_exceptions=True)
+    try:
+        await asyncio.wait_for(
+            asyncio.gather(*[_one(att) for att in selected], return_exceptions=True),
+            # 5 files / 4 dump slots -> at most two waves of the 180s per-file cap.
+            timeout=DUMP_TIMEOUT_SECONDS * 2 + 60,
+        )
+    except asyncio.TimeoutError:
+        await _reply_or_send(
+            message,
+            f"Multi dump dihentikan setelah {DUMP_TIMEOUT_SECONDS * 2 + 60}s "
+            f"karena ada proses yang tidak selesai.",
+        )
 
 def _extract_lua_cases(document: str):
     if not isinstance(document, str):
