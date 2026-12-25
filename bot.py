@@ -6622,7 +6622,29 @@ async def process_dump(message: discord.Message, lua_code: str, source_name: str
         embed.add_field(name="File", value="`kenV3 | envlogger.txt`", inline=True)
         embed.set_footer(text=f"kenV3 | envlogger  •  {elapsed}s")
 
-    await _edit_with_file(progress_msg, embed, result_txt.encode("utf-8", errors="replace"), "kenV3 | envlogger.txt", fallback_message=message)
+    if len(result_txt) <= 1800:
+        # Kirim isi penuh sebagai teks di chat (bukan hanya lampiran), supaya
+        # dump kecil tetap terlihat sebagai output langsung. File tetap ikut.
+        _small_file = discord.File(
+            BytesIO(result_txt.encode("utf-8", errors="replace")),
+            filename="kenV3 | envlogger.txt",
+        )
+        try:
+            await _retry_call(
+                "edit hasil teks+file",
+                lambda: progress_msg.edit(
+                    embed=embed, content=result_txt, attachments=[_small_file]
+                ),
+            )
+        except Exception:
+            await _reply_or_send(
+                message, embed=embed, content=result_txt, file=_small_file
+            )
+    else:
+        await _edit_with_file(
+            progress_msg, embed, result_txt.encode("utf-8", errors="replace"),
+            "kenV3 | envlogger.txt", fallback_message=message,
+        )
     _record_activity(
         "command",
         (
