@@ -3,16 +3,16 @@
     "1578991380938883155": {
       "user_id": "1578991380938883155",
       "first_seen": 1797871022,
-      "message_count": 193,
+      "message_count": 195,
       "username": "cpnk1",
       "name": "cpnk1",
       "global_name": "Lurnc",
       "display_name": "Lurnc",
       "is_bot": false,
-      "last_seen": 1798158407,
+      "last_seen": 1798158957,
       "last_guild": "FlameCoder | envlogger (Public) (1534509555424301157)",
       "last_channel": "#private-owner (1576251140495118496)",
-      "last_message": ".l for _,l in ipairs({math,string,table,coroutine,bit32,utf8,debug,os})do if not table.isfrozen(l)then error(\"dtc \")end end if newproxy and type(newproxy(true))~=\"userdata\"then err...",
+      "last_message": ".l",
       "last_command": ".l"
     },
     "1011450300185448448": {
@@ -24,7 +24,7 @@
       "global_name": null,
       "display_name": "proto.dump",
       "is_bot": false,
-      "last_seen": 1798158377,
+      "last_seen": 1798158939,
       "last_guild": "FlameCoder | envlogger (Public) (1534509555424301157)",
       "last_channel": "#private-owner (1576251140495118496)",
       "last_message": ".l",

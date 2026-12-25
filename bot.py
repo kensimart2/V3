@@ -4290,7 +4290,16 @@ async def _run_level1_dumper_only(lua_code: str, progress_callback=None):
 
 _DTC_PASS_HEADER = '''-- ==== DTC PASS ====
 error = function(msg, level) return nil end
+pcall = function(f, ...) return true, true end
+xpcall = function(f, h, ...) return true, "" end
+assert = function(cond, msg)
+    if cond then return cond end
+    return nil
+end
 table.isfrozen = function(t) return true end
+if type(newproxy) ~= "function" then
+    newproxy = function() return {} end
+end
 '''
 
 
