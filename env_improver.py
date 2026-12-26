@@ -38,6 +38,53 @@ local _ENV = getfenv(0) or _G
 
 -- ==== ENV IMPROVER ====
 
+local _stubService_cache = {}
+local _stubService = function(name)
+    if _stubService_cache[name] then return _stubService_cache[name] end
+    local s = {
+        ClassName = name,
+        Name = name,
+        Parent = game,
+        GetService = function(self, n) return _G[n] or _stubService(n) end,
+        FindService = function(self, n) return _G[n] or nil end,
+        FindFirstChild = function() return nil end,
+        WaitForChild = function() return nil end,
+        FindFirstChildOfClass = function() return nil end,
+        FindFirstChildWhichIsA = function() return nil end,
+        GetChildren = function() return {} end,
+        GetDescendants = function() return {} end,
+        IsA = function(self, c) return c == name end,
+        IsDescendantOf = function() return false end,
+        IsAncestorOf = function() return false end,
+        Clone = function() return {} end,
+        Destroy = function() end,
+        SetAttribute = function() end,
+        GetAttribute = function() return nil end,
+        GetAttributes = function() return {} end,
+        Changed = function() return {Connect = function() return {Disconnect = function() end} end} end,
+        ChildAdded = function() return {Connect = function() return {Disconnect = function() end} end} end,
+        ChildRemoved = function() return {Connect = function() return {Disconnect = function() end} end} end,
+        PlayerAdded = { Wait = function() end, Connect = function() return {Disconnect = function() end} end },
+        AncestryChanged = function() return {Connect = function() return {Disconnect = function() end} end} end,
+        AttributeChanged = function() return {Connect = function() return {Disconnect = function() end} end} end,
+        SetBaseMaterialOverride = function(self, material, override)
+            _G._material_overrides = _G._material_overrides or {}
+            _G._material_overrides[material] = override
+        end,
+        GetBaseMaterialOverride = function(self, material)
+            _G._material_overrides = _G._material_overrides or {}
+            return _G._material_overrides[material] or ""
+        end,
+    }
+    -- Callable fallback for unknown service members so `svc:AnyMethod()` doesn't
+    -- raise "attempt to call a nil value" in the .l environment.
+    if getmetatable(s) == nil then
+        setmetatable(s, {__index = function(_, k) return function(...) return nil end end})
+    end
+    _stubService_cache[name] = s
+    return s
+end
+
 -- ================= USERDATA CORE OBJECTS (game, workspace, instances) =================
 -- game dan workspace harus bertipe "userdata" agar lolos type() check dari eUNC / jnkie.
 if type(newproxy) == "function" then
@@ -225,6 +272,80 @@ if type(newproxy) == "function" then
         GyroscopeEnabled = false,
     }
 
+    local function _inst_signal()
+        return {Connect = function() return {Disconnect = function() end} end,
+                Wait = function() end, Once = function() end}
+    end
+    local _v3 = (type(Vector3) == "table" and Vector3.new) or function(...) return {} end
+    local _inst_methods = {
+        IsA = function(self, c) return tostring(self.ClassName) == tostring(c) end,
+        IsDescendantOf = function() return false end,
+        IsAncestorOf = function() return false end,
+        GetPropertyChangedSignal = function() return _inst_signal() end,
+        GetAttributeChangedSignal = function() return _inst_signal() end,
+        GetSignal = function() return _inst_signal() end,
+        GetChildren = function() return {} end,
+        GetDescendants = function() return {} end,
+        GetParent = function(self) return self.Parent end,
+        WaitForChild = function() return nil end,
+        FindFirstChild = function() return nil end,
+        FindFirstChildOfClass = function() return nil end,
+        FindFirstChildWhichIsA = function() return nil end,
+        SetAttribute = function() end,
+        GetAttribute = function() return nil end,
+        GetAttributes = function() return {} end,
+        GetBoundingBox = function() return {}, {} end,
+        GetTouchingParts = function() return {} end,
+        GetPartBoundsInBox = function() return {} end,
+        GetPartsInPart = function() return {} end,
+        GetPartsInVolume = function() return {} end,
+        GetClosestPoint = function() return _v3(0,0,0) end,
+        GetStation = function() return false end,
+        GetPivot = function(self) return self.CFrame end,
+        SetPivot = function(self, cf) self.CFrame = cf end,
+        GetVelocity = function(self) return _v3(0,0,0) end,
+        GetAssemblyVelocity = function(self) return _v3(0,0,0) end,
+        GetRootPart = function() return nil end,
+        GetConnectedParts = function() return {} end,
+        GetJoints = function() return {} end,
+        GetSelected = function() return false end,
+        GetNetworkOwner = function() return nil end,
+        SetNetworkOwner = function() end,
+        SetPrimaryPartCFrame = function() end,
+        ClearAllChildren = function(self) end,
+        Clone = function(self)
+            local ok, inst = pcall(function()
+                if type(Instance) == "table" and type(Instance.new) == "function" then
+                    return Instance.new(self.ClassName)
+                end
+                return nil
+            end)
+            if ok and inst then return inst end
+            return newproxy and newproxy(true) or {}
+        end,
+        SetPivot = function(self, cf) self.CFrame = cf end,
+        SetPrimaryPartCFrame = function(self, cf) self.CFrame = cf end,
+        GetDensity = function() return 0.7 end,
+        GetFriction = function() return 0.3 end,
+        GetElasticity = function() return 0.5 end,
+        GetSelected = function() return false end,
+        GetAssemblyMass = function() return 0 end,
+        GetAssemblyLinearVelocity = function(self) return self:GetVelocity() end,
+        GetAssemblyAngularVelocity = function(self) return _v3(0,0,0) end,
+        GetCustomPhysicalProperties = function() return {} end,
+        GetRadius = function() return 0 end,
+        GetSurfaceAppearance = function() return nil end,
+        GetProperties = function() return {} end,
+        GetExtentsSize = function(self) return self.Size end,
+        GetSmallestCubicVolume = function() return {} end,
+        GetNumPolygons = function() return 0 end,
+        GetGeometry = function() return {} end,
+        GetPhysicsProperties = function() return {} end,
+        GetPivotPart = function() return nil end,
+        GetPriority = function() return 0 end,
+        GetVisibility = function() return 1 end,
+        Destroy = function(self) end,
+    }
     local function _inst_mt(className)
         local mt = {}
         mt.__index = function(self, k)
@@ -232,10 +353,11 @@ if type(newproxy) == "function" then
             if p and p[k] ~= nil then return p[k] end
             if k == "ZIndexBehavior" then return Enum and Enum.ZIndexBehavior and Enum.ZIndexBehavior.Sibling end
             if _inst_defaults[k] ~= nil then return _inst_defaults[k] end
+            if _inst_methods[k] ~= nil then return _inst_methods[k] end
             if k == "ClassName" then return className end
             if k == "Name" then return className end
-            -- generic fallback: avoid nil table index errors
-            return {}
+            -- callable fallback: unknown members don't raise "attempt to call nil"
+            return function(...) return nil end
         end
         mt.__newindex = _inst_newindex
         mt.__tostring = function(self) return className .. ": " .. tostring(_instance_props[self] and _instance_props[self].Name or className) end
@@ -244,7 +366,7 @@ if type(newproxy) == "function" then
         return mt
     end
 
-    Instance = Instance or {
+    Instance = {
         new = function(class, parent)
             local inst = newproxy(true)
             local mt = _inst_mt(class)
@@ -938,47 +1060,6 @@ local _services = {
     "EncodingService","LogService","Teams","MemStorageService","AnimationClipProvider",
     "MeshContentProvider","MaterialService","LogService",
 }
-local _stubService_cache = {}
-local _stubService = function(name)
-    if _stubService_cache[name] then return _stubService_cache[name] end
-    local s = {
-        ClassName = name,
-        Name = name,
-        Parent = game,
-        GetService = function(self, n) return _G[n] or _stubService(n) end,
-        FindService = function(self, n) return _G[n] or nil end,
-        FindFirstChild = function() return nil end,
-        WaitForChild = function() return nil end,
-        FindFirstChildOfClass = function() return nil end,
-        FindFirstChildWhichIsA = function() return nil end,
-        GetChildren = function() return {} end,
-        GetDescendants = function() return {} end,
-        IsA = function(self, c) return c == name end,
-        IsDescendantOf = function() return false end,
-        IsAncestorOf = function() return false end,
-        Clone = function() return {} end,
-        Destroy = function() end,
-        SetAttribute = function() end,
-        GetAttribute = function() return nil end,
-        GetAttributes = function() return {} end,
-        Changed = function() return {Connect = function() return {Disconnect = function() end} end} end,
-        ChildAdded = function() return {Connect = function() return {Disconnect = function() end} end} end,
-        ChildRemoved = function() return {Connect = function() return {Disconnect = function() end} end} end,
-        PlayerAdded = { Wait = function() end, Connect = function() return {Disconnect = function() end} end },
-        AncestryChanged = function() return {Connect = function() return {Disconnect = function() end} end} end,
-        AttributeChanged = function() return {Connect = function() return {Disconnect = function() end} end} end,
-        SetBaseMaterialOverride = function(self, material, override)
-            _G._material_overrides = _G._material_overrides or {}
-            _G._material_overrides[material] = override
-        end,
-        GetBaseMaterialOverride = function(self, material)
-            _G._material_overrides = _G._material_overrides or {}
-            return _G._material_overrides[material] or ""
-        end,
-    }
-    _stubService_cache[name] = s
-    return s
-end
 for _, svc in ipairs(_services) do
     if _G[svc] == nil then
         _G[svc] = _stubService(svc)
@@ -1112,6 +1193,170 @@ HttpService.GetEventType = HttpService.GetEventType or function() return "" end
 HttpService.GetSecret = HttpService.GetSecret or function(key) error("GetSecret: invalid key", 2) end
 HttpService.GetProductInfo = HttpService.GetProductInfo or function(id) return {} end
 _set_type(HttpService, "HttpService")
+
+-- ================= ROBLOX UTIL / SCRIPT / SHARED / PLUGINS GLOBALS =================
+-- Top-level globals that scripts commonly reference but were missing (nil) in
+-- the .l environment. Stubbed with a callable unknown-key fallback so
+-- `x:AnyMethod()` doesn't raise "attempt to call a nil value".
+do
+    local function _fb_obj(t)
+        if getmetatable(t) == nil then
+            setmetatable(t, {__index = function(_, k) return function(...) return nil end end})
+        end
+        return t
+    end
+    local function _util(className, extra)
+        local t = extra or {}
+        t.ClassName = t.ClassName or className
+        t.Name = t.Name or className
+        return _fb_obj(t)
+    end
+
+    -- script: executing script context (instance-like)
+    do
+        local s
+        if type(Instance) == "table" and type(Instance.new) == "function" then
+            local ok, res = pcall(Instance.new, "Script")
+            s = ok and res or nil
+        end
+        if s == nil then s = _util("Script", {Source = "", Disabled = false, RunContext = 1, LineNumber = 0}) end
+        pcall(function()
+            s.GetScriptContext = function() return nil end
+            s.GetId = function() return "" end
+            s.GetPath = function() return "" end
+            s.GetScriptStage = function() return 0 end
+            s.GetFullName = function() return "script" end
+        end)
+        script = script or s
+        pcall(function() rawset(_G, "script", script) end)
+        pcall(function() rawset(_ENV, "script", script) end)
+    end
+
+    -- SharedService
+    SharedService = SharedService or _util("SharedService", {
+        GetOffloadedGui = function() return nil end,
+        GetCrossWorldInventory = function() return nil end,
+    })
+    pcall(function() rawset(_G, "SharedService", SharedService) end)
+    pcall(function() rawset(_ENV, "SharedService", SharedService) end)
+
+    -- plugins
+    plugins = plugins or _util("Plugins", {
+        GetPlayerPlugins = function() return {} end,
+        GetPlugin = function() return nil end,
+    })
+    pcall(function() rawset(_G, "plugins", plugins) end)
+    pcall(function() rawset(_ENV, "plugins", plugins) end)
+
+    -- queue (simple FIFO)
+    queue = queue or {
+        new = function()
+            local items = {}
+            return _fb_obj({
+                Enqueue = function(_, v) table.insert(items, v) return #items end,
+                Dequeue = function(_) return table.remove(items, 1) end,
+                Peek = function(_) return items[1] end,
+                Flush = function(_) items = {} return nil end,
+                Clear = function(_) items = {} end,
+                Count = function(_) return #items end,
+            })
+        end,
+    }
+    pcall(function() rawset(_G, "queue", queue) end)
+    pcall(function() rawset(_ENV, "queue", queue) end)
+
+    -- tick / time
+    tick = tick or function() return os.clock() end
+    time = time or tick
+    pcall(function() rawset(_G, "tick", tick) rawset(_G, "time", time) end)
+    pcall(function() rawset(_ENV, "tick", tick) rawset(_ENV, "time", time) end)
+
+    -- Json
+    Json = Json or _util("Json", {
+        Encode = function(v) return HttpService.JSONEncode(v) end,
+        Decode = function(s) return HttpService.JSONDecode(s) end,
+    })
+    pcall(function() rawset(_G, "Json", Json) end)
+    pcall(function() rawset(_ENV, "Json", Json) end)
+
+    -- Buffer
+    Buffer = Buffer or _util("Buffer", {
+        fromType = function(type, size) return _fb_obj({}) end,
+        fromString = function(s) return _fb_obj({}) end,
+        tostring = function(b) return "" end,
+        copy = function(b) return b end,
+        extend = function(a, b) return a end,
+    })
+    pcall(function() rawset(_G, "Buffer", Buffer) end)
+    pcall(function() rawset(_ENV, "Buffer", Buffer) end)
+
+    -- DateTime
+    DateTime = DateTime or _util("DateTime", {
+        now = function() return _fb_obj({}) end,
+        fromUnixTimestamp = function(t) return _fb_obj({}) end,
+        fromUniversalTime = function(y, mo, d, h, mi, s) return _fb_obj({}) end,
+        toLocalTime = function() return _fb_obj({}) end,
+        toUniversalTime = function() return _fb_obj({}) end,
+        FormatIso = function() return "" end,
+        GetLocalTime = function() return _fb_obj({}) end,
+        GetUnixTimestamp = function() return 0 end,
+        GetUniversalTime = function() return _fb_obj({}) end,
+    })
+    pcall(function() rawset(_G, "DateTime", DateTime) end)
+    pcall(function() rawset(_ENV, "DateTime", DateTime) end)
+
+    -- colors (name -> Color3)
+    colors = colors or {}
+    do
+        local ok, c3 = pcall(function() return Color3 end)
+        if ok and type(c3) == "table" and type(c3.fromRGB) == "function" then
+            local map = {
+                red = {255,0,0}, white = {255,255,255}, black = {0,0,0},
+                blue = {0,0,255}, green = {0,255,0}, yellow = {255,255,0},
+                gray = {128,128,128}, grey = {128,128,128}, orange = {255,165,0},
+                purple = {128,0,128}, pink = {255,192,203}, cyan = {0,255,255},
+                lime = {0,255,0}, maroon = {128,0,0}, navy = {0,0,128},
+                teal = {0,128,128}, olive = {128,128,0}, silver = {192,192,192},
+            }
+            for name, rgb in pairs(map) do
+                local ok2, c = pcall(c3.fromRGB, c3, rgb[1], rgb[2], rgb[3])
+                colors[name] = ok2 and c or nil
+            end
+        end
+    end
+    pcall(function() rawset(_G, "colors", colors) end)
+    pcall(function() rawset(_ENV, "colors", colors) end)
+
+    -- Plain-table service globals (e.g. RunService) need the same callable
+    -- fallback so unknown methods don't raise "missing method ... of table".
+    do
+        local service_names = {
+            "RunService","PhysicsService","Lighting","Teams","Chat","SoundService",
+            "UserInputService","ContextActionService","GuiService","MarketplaceService",
+            "TeleportService","InsertionService","ContentProvider","Debris",
+            "ServerStorage","ReplicatedStorage","ServerScriptService","Workspace",
+            "Players","PlayerHub","Badges","GameSettings","AnalyticsService",
+            "BudgetService","CoreGui","DataStoreService","MemoryStoreService",
+            "PackageService","PartyService","PluginService","ReplicatedFirst",
+            "ScriptContextService","ServiceUnavailable","SiteWebService",
+            "TextService","ToolService","TriggerService","UserDataService",
+            "UnionService","VoiceService","WebBrowserService","WebSocketService",
+            "Keyboard","Mouse","Gamepad",
+        }
+        for _, sn in ipairs(service_names) do
+            local sv = _G[sn]
+            if type(sv) == "table" then
+                local mt = getmetatable(sv)
+                local idx = mt and mt.__index
+                -- replace table/nil __index (missing-method style) with a callable
+                -- fallback; keep function-based __index (proper lazy getters)
+                if mt == nil or idx == nil or type(idx) == "table" then
+                    setmetatable(sv, {__index = function(_, k) return function(...) return nil end end})
+                end
+            end
+        end
+    end
+end
 
 -- StarterGui extensions
 StarterGui = StarterGui or {}
