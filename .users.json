@@ -3,16 +3,16 @@
     "1578991380938883155": {
       "user_id": "1578991380938883155",
       "first_seen": 1797871022,
-      "message_count": 266,
+      "message_count": 267,
       "username": "cpnk1",
       "name": "cpnk1",
       "global_name": "Lurnc",
       "display_name": "Lurnc",
       "is_bot": false,
-      "last_seen": 1798276053,
+      "last_seen": 1798276086,
       "last_guild": "FlameCoder | envlogger (Public) (1534509555424301157)",
       "last_channel": "#private-owner (1576251140495118496)",
-      "last_message": ".l local function check(name, fn)     local ok, res = pcall(fn)     print(name .. \":\", (ok and res) and \"pass\" or \"dtc\") end  check(\"cclosure\", function()     return debug.info(pri...",
+      "last_message": ".l if islclosure(game.GetService) then     print(\"dtc hooked core function is a lua closure instead of c\") end",
       "last_command": ".l"
     },
     "1011450300185448448": {
@@ -24,7 +24,7 @@
       "global_name": null,
       "display_name": "proto.dump",
       "is_bot": false,
-      "last_seen": 1798276021,
+      "last_seen": 1798276263,
       "last_guild": "FlameCoder | envlogger (Public) (1534509555424301157)",
       "last_channel": "#private-owner (1576251140495118496)",
       "last_message": ".l print()",

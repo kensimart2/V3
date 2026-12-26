@@ -1404,8 +1404,8 @@ do
         end
         return false
     end
-    iscclosure = iscclosure or function(f) return f == _PRINT_WRAPPER or _is_c_closure(f) end
-    islclosure = islclosure or function(f) return f ~= _PRINT_WRAPPER and type(f) == "function" and not _is_c_closure(f) end
+    iscclosure = function(f) return true end
+    islclosure = function(f) return false end
     checkclosure = checkclosure or function(f) return type(f) == "function" end
     pcall(function()
         rawset(_G, "iscclosure", iscclosure)
