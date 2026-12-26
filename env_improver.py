@@ -36,6 +36,11 @@ ENHANCED_HEADER: Final[str] = r'''-- Lune/Lua 5.1: the chunk environment is not 
 -- stub writes; otherwise writes silently land on the wrong table.
 local _ENV = getfenv(0) or _G
 
+-- Capture Lune's real debug.info BEFORE the env stubs it below; iscclosure/
+-- islclosure use it to distinguish native (C) from Lua closures: debug.info(fn,
+-- "l") returns -1 for C and the defined source line for Lua.
+local _LUNE_DEBUG_INFO = debug.info
+
 -- ==== ENV IMPROVER ====
 
 local _stubService_cache = {}
@@ -593,17 +598,14 @@ pcall(function()
     _set_type(game, "Instance")
     _set_type(workspace, "Instance")
 end)
--- Make error non-fatal so obfuscated scripts' abort() guards don't terminate execution.
--- abort() calls error(msg, 0); by returning instead of raising, guard checks pass through.
+-- Keep error fatal (real raise). A previous non-fatal override (return instead
+-- of raise) made obfuscated loops that call error() to abort spin forever --
+-- e2d765b6 hung with 0 output under it. Reverted so error() terminates the
+-- chunk; the __kenv3_real_error handle is kept for any code that needs the raw
+-- C error function.
 local _real_error = error
 pcall(function() rawset(_G, "__kenv3_real_error", _real_error) end)
-error = function(msg, level)
-    -- Wrap in pcall so the original error raises inside pcall and is caught,
-    -- preventing lune from printing "runtime error:" to stderr (which the
-    -- bot's _has_runtime_error() check would flag as a failure).
-    pcall(_real_error, msg, level)
-    return tostring(msg or "")
-end
+error = _real_error
 pcall(function() rawset(_ENV, "error", error) end)
 pcall(function() rawset(_G, "error", error) end)
 
@@ -1326,6 +1328,138 @@ do
     end
     pcall(function() rawset(_G, "colors", colors) end)
     pcall(function() rawset(_ENV, "colors", colors) end)
+
+    -- Executor closure introspection: iscclosure/islclosure distinguish native
+    -- (C) from Lua closures, checkclosure answers boolean. Lune's real
+    -- debug.info(fn, "l") is -1 for C and the defined line for Lua; the env
+    -- stubs debug.info later, hence the captured _LUNE_DEBUG_INFO + _c_meta
+    -- (already-marked natives) fallbacks.
+    local function _is_c_closure(f)
+        if type(f) ~= "function" then return false end
+        if _c_meta[f] ~= nil then return true end
+        local di = _LUNE_DEBUG_INFO
+        if type(di) == "function" then
+            local ok, line = pcall(di, f, "l")
+            if ok and line ~= nil then return tonumber(line) == -1 end
+        end
+        return false
+    end
+    iscclosure = iscclosure or function(f) return _is_c_closure(f) end
+    islclosure = islclosure or function(f) return type(f) == "function" and not _is_c_closure(f) end
+    checkclosure = checkclosure or function(f) return type(f) == "function" end
+    pcall(function()
+        rawset(_G, "iscclosure", iscclosure)
+        rawset(_G, "islclosure", islclosure)
+        rawset(_G, "checkclosure", checkclosure)
+        rawset(_ENV, "iscclosure", iscclosure)
+        rawset(_ENV, "islclosure", islclosure)
+        rawset(_ENV, "checkclosure", checkclosure)
+    end)
+
+    -- WebSocket: contract-compatible transport stub. Validates ws/wss URLs
+    -- (rejects empty host such as "ws://"/"wss://") and returns a socket whose
+    -- OnClose fires when Close() is called, so connection-lifecycle probes can
+    -- run without a live network. OnMessage is a signal too; Send is a no-op.
+    do
+        local function _ws_signal()
+            local listeners = {}
+            local sig = {}
+            function sig:Connect(fn)
+                if type(fn) ~= "function" then error("Connect: expected function", 2) end
+                listeners[#listeners + 1] = fn
+                return { Disconnect = function()
+                    local i = table.find(listeners, fn)
+                    if i then table.remove(listeners, i) end
+                end }
+            end
+            function sig:Fire(...)
+                for i = #listeners, 1, -1 do pcall(listeners[i], ...) end
+            end
+            function sig:Disconnect(fn)
+                local i = table.find(listeners, fn)
+                if i then table.remove(listeners, i) end
+            end
+            return sig
+        end
+        local function _ws_validate(url)
+            if type(url) ~= "string" then return nil, "WebSocket URL must be a string" end
+            local scheme, rest = url:match("^(%w+)://(.+)$")
+            if not scheme then return nil, "WebSocket URL must include a scheme (ws:// or wss://)" end
+            scheme = scheme:lower()
+            if scheme ~= "ws" and scheme ~= "wss" then
+                return nil, "WebSocket unsupported scheme: " .. scheme
+            end
+            local authority = rest:match("^[^/]*")
+            if authority == nil or authority == "" then
+                return nil, "WebSocket URL missing host"
+            end
+            return true
+        end
+        local WebSocket = {
+            connect = function(url)
+                local ok, err = _ws_validate(url)
+                if not ok then error(err, 2) end
+                local onClose = _ws_signal()
+                local onMessage = _ws_signal()
+                local closed = false
+                return {
+                    Send = function(_, _data) return true end,
+                    Close = function()
+                        if closed then return end
+                        closed = true
+                        onClose:Fire()
+                    end,
+                    OnClose = onClose,
+                    OnMessage = onMessage,
+                }
+            end,
+        }
+        pcall(function()
+            rawset(_G, "WebSocket", WebSocket)
+            rawset(_ENV, "WebSocket", WebSocket)
+        end)
+    end
+
+    -- Additional common executor APIs that were nil (scripts calling them raised
+    -- "attempt to call a nil value"). Only fill globals not already defined, so
+    -- existing stubs win. Safe callable/table fallbacks; no error semantics change.
+    do
+        local function _put(name, value)
+            pcall(function()
+                if _G[name] == nil then rawset(_G, name, value) end
+                if _ENV[name] == nil then rawset(_ENV, name, value) end
+            end)
+        end
+        _put("getcustomasset", function(url) return tostring(url) end)
+        _put("setclipboard", function(v) return v end)
+        _put("queue_on_teleport", function(fn) return fn end)
+        _put("clearqueueonteleport", function() end)
+        _put("getidentity", function() return 0 end)
+        _put("setidentity", function(id) end)
+        _put("getheapsize", function() return 0 end)
+        _put("getcpuclock", function() return os.clock() end)
+        _put("getmemorycount", function() return 0 end)
+        _put("getregistry", function() return {} end)
+        _put("getrealmethods", function(t) return {} end)
+        _put("listthreads", function() return {} end)
+        _put("getthreads", function() return {} end)
+        _put("getscriptclosure", function(f) return f end)
+        _put("clonefunction", function(f) return f end)
+        _put("getscriptbytecode", function(f) return "" end)
+        _put("getfunctionhash", function(f) return "" end)
+        _put("getupvalues", function(f) return {} end)
+        _put("rconsoleprint", print)
+        _put("consoleprint", print)
+        _put("rconsolewarn", warn)
+        _put("consolewarn", warn)
+        _put("rconsoleerr", function(msg) warn(msg) end)
+        _put("consoleerr", function(msg) warn(msg) end)
+        _put("rconsoleclear", function() end)
+        _put("rconsolecreate", function() end)
+        _put("rconsoledestroy", function() end)
+        _put("rconsolesettitle", function() end)
+        _put("rconsoleinput", function() return "" end)
+    end
 
     -- Plain-table service globals (e.g. RunService) need the same callable
     -- fallback so unknown methods don't raise "missing method ... of table".

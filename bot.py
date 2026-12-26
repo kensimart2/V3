@@ -4308,18 +4308,18 @@ _DTC_PASS_HEADER = '''-- Lune/Lua 5.1: bind _ENV to the real chunk environment (
 local _ENV = getfenv(0) or _G
 
 -- ==== DTC PASS ====
--- Non-fatal for abort() guards (runtime error-1010) and other string errors,
--- but fatal for non-string (table) payloads so pcall-based error tests such as
--- acquireGuardToken's marker check still see the real error propagation.
+-- Fatal by default: only the DTC runtime-error-1010 guard marker is swallowed
+-- (non-fatal) so abort-style guards don't kill the chunk. A previous version
+-- swallowed EVERY string error, which made e2d765b6 spin forever with 0 output
+-- (its loop called error() to abort but execution continued), so all other
+-- errors now re-raise through the real C error.
+local _real_error = error
 error = function(msg, level)
-    if type(msg) ~= "string" then
-        local real = _G.__kenv3_real_error
-        if type(real) == "function" then return real(msg, level) end
-    end
     if type(msg) == "string" and msg:find("runtime error-1010", 1, true) then
         return tostring(msg)
     end
-    return nil
+    if type(_real_error) == "function" then return _real_error(msg, level) end
+    error(msg, level)
 end
 table.isfrozen = function(t) return true end
 table.freeze = table.freeze or function(t) return t end
