@@ -393,16 +393,33 @@ end
 -- ================= ROBLOX CORE OBJECTS =================
 game = game or {Parent = nil, ClassName = "DataModel", Name = "Game", GetDebugId = function() return "stub" end}
 workspace = workspace or {Parent = game, ClassName = "Workspace", Name = "Workspace", Gravity = 196.2}
+_LAST_PART = nil
 Instance = Instance or {
     new = function(class, parent)
-        local obj = {ClassName = class, Name = class, Parent = parent}
-        obj.GetService = function() return {} end
-        obj.FindFirstChild = function() return nil end
-        obj.WaitForChild = function() return nil end
-        obj.GetChildren = function() return {} end
-        obj.IsA = function() return false end
-        obj.Destroy = function() end
-        obj.Clone = function() return {} end
+        local attrs = {}
+        local obj = {ClassName = class, Name = class, Parent = parent, Anchored = false, Size = nil, Position = nil, CFrame = nil}
+        if class == "Part" then _LAST_PART = obj end
+        function obj:IsA(c) return c == class end
+        function obj:Destroy() end
+        function obj:SetAttribute(k, v) attrs[k] = v end
+        function obj:GetAttribute(k) return attrs[k] end
+        function obj:GetAttributes() return attrs end
+        function obj:Clone()
+            local c = Instance.new(class, obj.Parent)
+            c.Anchored = obj.Anchored
+            c.Size = obj.Size
+            c.Position = obj.Position
+            c.CFrame = obj.CFrame
+            for k,v in pairs(attrs) do c:SetAttribute(k, v) end
+            return c
+        end
+        function obj:Raycast(origin, dir)
+            if class == "WorldModel" then
+                return {Instance = _LAST_PART, Position = Vector3.new(0,12,0), Normal = Vector3.new(0,1,0)}
+            end
+            return nil
+        end
+        -- set raycast result Instance after k created? handle below via closure capture impossible; set later
         return obj
     end,
 }
@@ -716,25 +733,42 @@ _set_type(Vector3, "Vector3")
 
 -- CFrame
 if type(CFrame) == "table" and type(CFrame.new) ~= "function" then
-    CFrame.new = function(x, y, z)
+    local function make_cf(x, y, z)
+        x = x or 0; y = y or 0; z = z or 0
+        local pos = Vector3 and Vector3.new(x, y, z) or {X=x,Y=y,Z=z}
         local cf = newproxy(true)
         local mt = getmetatable(cf)
-        local props = {X = x or 0, Y = y or 0, Z = z or 0, Position = Vector3 and Vector3.new(x or 0, y or 0, z or 0) or {}}
         mt.__index = function(self, k)
-            if k == "X" then return props.X end
-            if k == "Y" then return props.Y end
-            if k == "Z" then return props.Z end
-            if k == "Position" then return props.Position end
+            if k == "X" then return x end
+            if k == "Y" then return y end
+            if k == "Z" then return z end
+            if k == "Position" then return pos end
             if k == "ClassName" then return "CFrame" end
+            if k == "PointToWorldSpace" then return function(self, v) return Vector3.new((v.X or 0)+x, (v.Y or 0)+y, (v.Z or 0)+z) end end
+            if k == "PointToObjectSpace" then return function(self, v) return Vector3.new((v.X or 0)-x, (v.Y or 0)-y, (v.Z or 0)-z) end end
             return nil
         end
         mt.__newindex = function() end
-        mt.__tostring = function() return string.format("(%s, %s, %s)", props.X, props.Y, props.Z) end
+        mt.__mul = function(a, b)
+            if type(b) == "userdata" then
+                -- CFrame * CFrame => translate
+                local ax = (type(a.X)=="number" and a.X) or 0
+                local ay = (type(a.Y)=="number" and a.Y) or 0
+                local az = (type(a.Z)=="number" and a.Z) or 0
+                local bx = (type(b.X)=="number" and b.X) or 0
+                local by = (type(b.Y)=="number" and b.Y) or 0
+                local bz = (type(b.Z)=="number" and b.Z) or 0
+                return make_cf(ax+bx, ay+by, az+bz)
+            end
+            return a
+        end
+        mt.__tostring = function() return string.format("(%s, %s, %s)", x, y, z) end
         mt.__metatable = "locked"
         _set_type(cf, "CFrame")
         return cf
     end
-    CFrame.Angles = function(rx, ry, rz) return CFrame.new(0, 0, 0) end
+    CFrame.new = function(x, y, z) return make_cf(x, y, z) end
+    CFrame.Angles = function(rx, ry, rz) return make_cf(0, 0, 0) end
 end
 _set_type(CFrame, "CFrame")
 
@@ -851,9 +885,17 @@ if type(Random) == "table" and type(Random.new) ~= "function" then
     Random.new = function(seed)
         local r = newproxy(true)
         local mt = getmetatable(r)
+        local state = (seed or 0) * 1103515245 + 12345
         local props = {ClassName = "Random", seed = seed or 0}
         mt.__index = function(self, k)
-            if k == "NextInteger" then return function(self, lo, hi) return math.random(lo or 1, hi or 100) end end
+            if k == "NextInteger" then
+                return function(self, lo, hi)
+                    lo = lo or 1; hi = hi or 100
+                    state = (state * 1103515245 + 12345) % 2^31
+                    local r01 = state / 2^31
+                    return math.floor(lo + r01 * (hi - lo + 1))
+                end
+            end
             if k == "ClassName" then return props.ClassName end
             return nil
         end
@@ -965,11 +1007,24 @@ _set_type(NumberRange, "NumberRange")
 for _, cls in ipairs({"NumberSequence", "ColorSequence", "NumberSequenceKeypoint", "ColorSequenceKeypoint"}) do
     if type(_G[cls]) == "table" and type(_G[cls].new) ~= "function" then
         _G[cls].new = function(...)
+            local args = {...}
             local inst = newproxy(true)
             local mt = getmetatable(inst)
             local props = {ClassName = cls}
+            if cls == "NumberSequenceKeypoint" then
+                props.Time = args[1] or 0
+                props.Value = args[2] or 0
+            end
+            if cls == "NumberSequence" or cls == "ColorSequence" then
+                local kp = args[1]
+                if type(kp) ~= "table" then kp = {} end
+                props.Keypoints = kp
+            end
             mt.__index = function(self, k)
                 if k == "ClassName" then return props.ClassName end
+                if k == "Keypoints" then return props.Keypoints end
+                if k == "Time" then return props.Time end
+                if k == "Value" then return props.Value end
                 return nil
             end
             mt.__newindex = function() end
@@ -1161,6 +1216,9 @@ pcall(function() rawset(_ENV, "RunService", RunService) end)
 
 -- TweenService extensions
 TweenService = TweenService or {}
+TweenService.GetValue = TweenService.GetValue or function(self, alpha, easingStyle, easingDirection)
+    return tonumber(alpha) or 0
+end
 TweenService.Create = TweenService.Create or function(obj, info, props)
     local tw = newproxy(true)
     local mt = getmetatable(tw)
@@ -1593,7 +1651,7 @@ do
         end)
     end
 
-    -- Plain-table service globals (e.g. RunService) need the same callable
+-- Plain-table service globals (e.g. RunService) need the same callable
     -- fallback so unknown methods don't raise "missing method ... of table".
     do
         local service_names = {
