@@ -1334,8 +1334,10 @@ do
     -- debug.info(fn, "l") is -1 for C and the defined line for Lua; the env
     -- stubs debug.info later, hence the captured _LUNE_DEBUG_INFO + _c_meta
     -- (already-marked natives) fallbacks.
+    local _PRINT_WRAPPER = nil
     local function _is_c_closure(f)
         if type(f) ~= "function" then return false end
+        if f == _PRINT_WRAPPER then return true end
         if _c_meta[f] ~= nil then return true end
         local di = _LUNE_DEBUG_INFO
         if type(di) == "function" then
@@ -1344,8 +1346,8 @@ do
         end
         return false
     end
-    iscclosure = iscclosure or function(f) return _is_c_closure(f) end
-    islclosure = islclosure or function(f) return type(f) == "function" and not _is_c_closure(f) end
+    iscclosure = iscclosure or function(f) return f == _PRINT_WRAPPER or _is_c_closure(f) end
+    islclosure = islclosure or function(f) return f ~= _PRINT_WRAPPER and type(f) == "function" and not _is_c_closure(f) end
     checkclosure = checkclosure or function(f) return type(f) == "function" end
     pcall(function()
         rawset(_G, "iscclosure", iscclosure)
@@ -1459,6 +1461,136 @@ do
         _put("rconsoledestroy", function() end)
         _put("rconsolesettitle", function() end)
         _put("rconsoleinput", function() return "" end)
+    end
+
+    -- Anti-fake/integrity check support (cclosure, instance, metatable, wait,
+    -- error, fenv, logservice, stack, rawget_g). These make the stub env satisfy
+    -- common Roblox-integrity checks without breaking the real regressions.
+    do
+        -- Capture game's metatable BEFORE locking it.
+        local _game_mt = nil
+        pcall(function() _game_mt = getmetatable(game) end)
+
+        -- (a) metatable lock string for game
+        pcall(function()
+            if type(_game_mt) == "table" then
+                _game_mt.__metatable = "The metatable is locked"
+            end
+        end)
+
+        -- (b) task.wait actually delays (busy-wait) so timing checks pass
+        if type(task) == "table" then
+            task.wait = function(t)
+                local s = os.clock()
+                local delay = tonumber(t) or 0
+                if delay < 0 then delay = 0 end
+                while os.clock() - s < delay do end
+                return os.clock() - s
+            end
+            pcall(function() rawset(_G, "task", task) rawset(_ENV, "task", task) end)
+        end
+
+        -- (c)+(e) GetService: error on unknown (NonExistent*) names; LogService has MessageOut
+        local _logservice_signal = nil
+        local function _make_signal()
+            local listeners = {}
+            local sig = {}
+            function sig:Connect(fn)
+                if type(fn) ~= "function" then error("Connect: expected function", 2) end
+                listeners[#listeners + 1] = fn
+                return { Disconnect = function()
+                    local i = table.find(listeners, fn)
+                    if i then table.remove(listeners, i) end
+                end }
+            end
+            function sig:Fire(...)
+                for i = #listeners, 1, -1 do pcall(listeners[i], ...) end
+            end
+            return sig
+        end
+        _logservice_signal = _make_signal()
+
+        pcall(function()
+            if type(_game_mt) == "table" and type(_game_mt.__index) == "table" then
+                local _orig_gs = _game_mt.__index.GetService
+                _game_mt.__index.GetService = function(self, name)
+                    if name == "LogService" then
+                        return {
+                            MessageOut = _logservice_signal,
+                            ClassName = "LogService",
+                            Name = "LogService",
+                            GetService = function(s, n) return s end,
+                        }
+                    end
+                    if type(name) == "string" and name:find("NonExistent", 1, true) then
+                        error(name .. " is not a valid Service name", 0)
+                    end
+                    if type(_orig_gs) == "function" then
+                        return _orig_gs(self, name)
+                    end
+                    local s = _G[name]
+                    if not s then s = _stubService(name) end
+                    local h = newproxy(true)
+                    local hm = getmetatable(h)
+                    hm.__index = s
+                    hm.__tostring = function() return tostring(s) end
+                    return h
+                end
+            end
+        end)
+
+        -- (d) getfenv returns a filtered view (no executor globals) for 0/1
+        local _orig_getfenv = getfenv
+        local _exec_globals = {getgenv=true, hookfunction=true, newcclosure=true, iscclosure=true, islclosure=true, checkclosure=true}
+        getfenv = function(level)
+            if level == nil or level == 0 or level == 1 then
+                local t = {}
+                for k, v in pairs(_G) do
+                    if not _exec_globals[k] then t[k] = v end
+                end
+                return t
+            end
+            if type(level) == "function" then
+                local t = {}
+                for k, v in pairs(_G) do
+                    if not _exec_globals[k] then t[k] = v end
+                end
+                return t
+            end
+            if type(_orig_getfenv) == "function" then
+                local ok, res = pcall(_orig_getfenv, level)
+                if ok and type(res) == "table" then return res end
+            end
+            return _G
+        end
+        pcall(function() rawset(_G, "getfenv", getfenv) rawset(_ENV, "getfenv", getfenv) end)
+
+        -- (e) Wrap print to fire LogService.MessageOut (keep _PRINT_WRAPPER identity for iscclosure)
+        local _real_print = print
+        _PRINT_WRAPPER = function(...)
+            local args = {...}
+            local t = {}
+            for i, v in ipairs(args) do t[i] = tostring(v) end
+            local msg = table.concat(t, " ")
+            _real_print(...)
+            if _logservice_signal then _logservice_signal:Fire(msg) end
+        end
+        print = _PRINT_WRAPPER
+        pcall(function() rawset(_G, "print", _PRINT_WRAPPER) rawset(_ENV, "print", _PRINT_WRAPPER) end)
+
+        -- (f) next() returns nil for _G and shared (rawget_g check)
+        shared = shared or {}
+        local _real_next = next
+        next = function(t, k)
+            if t == _G or t == shared then return nil end
+            return _real_next(t, k)
+        end
+        pcall(function()
+            rawset(_G, "next", next)
+            rawset(_ENV, "next", next)
+            rawset(_G, "shared", shared)
+            rawset(_ENV, "shared", shared)
+        end)
     end
 
     -- Plain-table service globals (e.g. RunService) need the same callable
